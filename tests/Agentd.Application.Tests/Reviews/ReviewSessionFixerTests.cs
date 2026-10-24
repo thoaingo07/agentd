@@ -25,6 +25,7 @@ public sealed class ReviewSessionFixerTests
         var id = await ReadyPrReviewAsync();
         _connections.Rows.Add(new(s_dev, "dev@example.com", "Dev One", "dev@example.com", Encoding.UTF8.GetBytes("enc:refresh"), false, null, default, default));
         _t.PullRequests.ActingAs = () => _actor.Current;
+        _t.Worktrees.FileTexts["AGENTS.md"] = "Keep methods under 40 lines.";
         var (send, fixer) = Wire();
 
         var sent = (await send.SendAsync(id, ReviewSessionSend.FixIt, default)).Value!;
@@ -37,6 +38,7 @@ public sealed class ReviewSessionFixerTests
         Assert.AreEqual(ThreadTurnKind.ReviewFix, turn.Kind);
         StringAssert.Contains(turn.Prompt, "Page it by key, 5000 at a time.", "what was kept, in the reviewer's words");
         Assert.DoesNotContain("N+1", turn.Prompt, "dropped findings aren't fixed");
+        StringAssert.Contains(turn.Prompt, "<repository-rules>\nKeep methods under 40 lines.\n</repository-rules>", "the fix follows the repository's rules");
         var (path, message) = _t.Worktrees.CommittedAll.Single();
         StringAssert.StartsWith(message, "fix: address review findings (agentd review #1)");
         StringAssert.Contains(message, "- Unbounded read (src/Sync.cs:41)");

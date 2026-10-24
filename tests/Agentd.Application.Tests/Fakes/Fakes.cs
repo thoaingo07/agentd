@@ -303,6 +303,19 @@ internal sealed class FakeWorktrees : IWorktreeManager
 
     public Task<IReadOnlyList<string>> ListFilesAsync(Repository repository, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>([.. Files]);
 
+    /// <summary>The files <see cref="ReadFileAsync"/> finds, by path (at any reference); the references asked are in <see cref="Reads"/>.</summary>
+    public Dictionary<string, string> FileTexts { get; } = new(StringComparer.Ordinal);
+
+    public List<(string Reference, string Path)> Reads { get; } = [];
+
+    public Task<FileText?> ReadFileAsync(Repository repository, string reference, string path, int maxBytes, CancellationToken cancellationToken)
+    {
+        Reads.Add((reference, path));
+        return Task.FromResult(FileTexts.TryGetValue(path, out var text)
+            ? new FileText(text.Length > maxBytes ? text[..maxBytes] : text, text.Length > maxBytes)
+            : null);
+    }
+
     public Task<IReadOnlyList<WorktreeFolder>> ListFoldersAsync(Repository repository, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<WorktreeFolder>>([.. Folders.Select(f => new WorktreeFolder(f, $"/home/agentd/.agentd/worktrees/{repository.Name}/{f}"))]);
 

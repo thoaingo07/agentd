@@ -42,6 +42,20 @@ public sealed class ReviewSessionReviewerTests
     }
 
     [TestMethod]
+    public async Task The_reviewer_checks_the_change_against_the_rules_on_the_base_not_the_head()
+    {
+        var id = await ReviewingAsync();
+        _t.Worktrees.FileTexts["AGENTS.md"] = "Never build SQL from strings.";
+        _agent.Reply = new BrainstormReply(Findings, null, null);
+
+        await Reviewer().RunAsync(id, default);
+
+        Assert.AreEqual(("m1", "AGENTS.md"), _t.Worktrees.Reads.Single(), "a change can't rewrite the rules it's reviewed against");
+        StringAssert.Contains(_agent.Turns.Single().Prompt, "<repository-rules>\nNever build SQL from strings.\n</repository-rules>");
+        StringAssert.Contains(_agent.Turns.Single().Prompt, "Check the change against them too.");
+    }
+
+    [TestMethod]
     public async Task The_reviewer_is_asked_for_a_guide_and_it_is_kept_fitted_to_the_changed_files()
     {
         var id = await ReviewingAsync();
