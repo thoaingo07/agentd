@@ -131,23 +131,111 @@ public sealed class ReviewSessionRecheckerTests
     }
 
     [TestMethod]
-    public async Task The_reviewer_accounts_review_is_rechecked_as_it_and_its_vote_follows_the_open_blockers()
+    public async Task The_reviewer_accounts_review_is_rechecked_as_it_once_a_push_settles_and_its_vote_follows_the_open_blockers()
     {
-        var reviewer = new AdoReviewer();
-        var asReviewer = Guid.Parse("00000000-0000-0000-0000-00000000000a");
-        _t.PullRequests.ActingAs = () => reviewer.Active ? asReviewer : _actor.Current;
-        _t.PullRequests.Details[3944] = new PullRequestDetails(3944, "Deploy", null, "Dev", "ai/x", "develop", "h1", PullRequestStatus.Active, false, new Uri("https://dev.azure.com/o/p/_git/sysmin/pullrequest/3944"));
-        var id = await ReadyAsync(ReviewOnRequest.CreatedBy);
-        Assert.IsTrue((await new ReviewSessionSend(_store, _t.Registry, _t.PullRequests, posts: _posts, reviewer: reviewer).SendAsync(id, ReviewSessionSend.ToPullRequest, default)).IsSuccess);
-        _rechecker = new(_store, _posts, _t.Registry, _t.PullRequests, _t.Worktrees, _agent, NullLogger<ReviewSessionRechecker>.Instance, null, OnBehalf(), _actor, reviewer, new OneReviewer());
+        var id = await ReviewerSentAsync();
         Push("h2aaaaaa");
         _agent.Replies.Enqueue(FirstFixed);
 
         await RecheckAsync();
+        _t.Clock.UtcNow += TimeSpan.FromMinutes(3);
+        Push("h3bbbbbb");
+        await RecheckAsync();
+        _t.Clock.UtcNow += TimeSpan.FromMinutes(4);
+        await RecheckAsync();
+        Assert.IsEmpty(_agent.Turns, "a push is reviewed once the head stays put for 5 minutes, and another push starts it again");
 
-        Assert.IsTrue(_t.PullRequests.ThreadsAs.All(a => a == asReviewer), "the new finding's thread too");
+        _t.Clock.UtcNow += TimeSpan.FromMinutes(1);
+        await RecheckAsync();
+
+        Assert.AreEqual("h3bbbbbb", _posts.Rows[id].Head, "the burst is reviewed once, at its last push");
+        Assert.IsTrue(_t.PullRequests.ThreadsAs.All(a => a == s_asReviewer), "the new finding's thread too");
         Assert.AreEqual(PullRequestThreadStatus.Fixed, _t.PullRequests.ThreadStatus[_posts.Rows[id].Posted.Findings[0].Thread!.Value]);
         Assert.AreEqual((3944, OneReviewer.Id, PullRequestVote.WaitingForAuthor), _t.PullRequests.Votes.Single(), "No rollback is still open");
+    }
+
+    [TestMethod]
+    public async Task The_reviewer_account_keeps_reviewing_new_commits_once_everything_is_resolved()
+    {
+        var id = await ReviewerSentAsync();
+        _agent.Replies.Enqueue("""
+            ```review-recheck
+            {"findings":[{"n":1,"status":"fixed"},{"n":2,"status":"fixed"}]}
+            ```
+            """);
+        Push("h2aaaaaa");
+        await SettledRecheckAsync();
+        Assert.IsTrue(ReviewFindings.AllResolved(_posts.Rows[id].Posted));
+        var main = _posts.Rows[id].Posted.MainThread!.Value;
+        Assert.AreEqual(PullRequestThreadStatus.Fixed, _t.PullRequests.ThreadStatus[main]);
+
+        _agent.Replies.Enqueue("""
+            ```review-recheck
+            {"findings":[{"n":1,"status":"fixed"},{"n":2,"status":"fixed"}],
+             "new":[{"severity":"blocker","file":"src/Auth.cs","line":3,"title":"Token logged","detail":"The bearer goes to the log."}]}
+            ```
+            """);
+        Push("h3bbbbbb");
+        await SettledRecheckAsync();
+
+        StringAssert.Contains(_agent.Turns[1].Prompt, "Every finding is resolved");
+        Assert.HasCount(3, _posts.Rows[id].Posted.Findings);
+        Assert.AreEqual(PullRequestThreadStatus.Active, _t.PullRequests.ThreadStatus[main], "a new problem reopens the main message");
+        Assert.AreEqual(PullRequestVote.WaitingForAuthor, _t.PullRequests.Votes.Last().Vote);
+    }
+
+    [TestMethod]
+    public async Task A_completed_pr_gets_the_reviewer_accounts_closing_summary_and_an_abandoned_one_doesnt()
+    {
+        var id = await ReviewerSentAsync();
+        var threads = _t.PullRequests.Threads.Count;
+        _t.PullRequests.Details[3944] = _t.PullRequests.Details[3944] with { Status = PullRequestStatus.Abandoned };
+        await RecheckAsync();
+        Assert.IsTrue(_posts.Rows[id].Done);
+        Assert.HasCount(threads, _t.PullRequests.Threads, "abandoned: nothing to sum up");
+
+        _posts.Rows[id] = _posts.Rows[id] with { Done = false };
+        _t.PullRequests.Details[3944] = _t.PullRequests.Details[3944] with { Status = PullRequestStatus.Completed };
+        await RecheckAsync();
+
+        Assert.AreEqual("🏁 **Review finished** · the PR completed with 2 finding(s): 0 fixed, 0 closed, 2 open, last at h1.", _t.PullRequests.Threads.Last().Text);
+        Assert.AreEqual(s_asReviewer, _t.PullRequests.ThreadsAs.Last());
+        Assert.AreEqual(PullRequestThreadStatus.Closed, _t.PullRequests.ThreadStatus[_t.PullRequests.Threads.Count + 100]);
+        Assert.IsTrue(_posts.Rows[id].Done);
+    }
+
+    [TestMethod]
+    public void The_closing_summary_counts_the_findings_and_rechecks()
+    {
+        var post = new ReviewSessionPost(1, 3944, new ReviewResult("s", [
+            new ReviewFinding("breaks", "x", null, "One", null, null, Status: ReviewFindings.Fixed),
+            new ReviewFinding("minor", "x", null, "Two", null, null, Status: ReviewFindings.Closed),
+        ]), "abcdef123", [new SessionRecheck(default, "abcdef123", 1, 0, 1, 0, null)], false);
+
+        Assert.AreEqual("🏁 **Review finished** · the PR completed with 2 finding(s): 1 fixed, 1 closed, none open · re-checked 1 time(s), last at abcdef1.", ReviewSessionRechecker.ClosingSummary(post));
+        Assert.AreEqual("🏁 **Review finished** · the PR completed with no findings.", ReviewSessionRechecker.ClosingSummary(post with { Posted = new ReviewResult("s", []), Head = null, Rechecks = [] }));
+    }
+
+    private static readonly Guid s_asReviewer = Guid.Parse("00000000-0000-0000-0000-00000000000a");
+
+    /// <summary>A review the reviewer account posted, with its re-checker.</summary>
+    private async Task<long> ReviewerSentAsync()
+    {
+        var reviewer = new AdoReviewer();
+        _t.PullRequests.ActingAs = () => reviewer.Active ? s_asReviewer : _actor.Current;
+        _t.PullRequests.Details[3944] = new PullRequestDetails(3944, "Deploy", null, "Dev", "ai/x", "develop", "h1", PullRequestStatus.Active, false, new Uri("https://dev.azure.com/o/p/_git/sysmin/pullrequest/3944"));
+        var id = await ReadyAsync(ReviewOnRequest.CreatedBy);
+        Assert.IsTrue((await new ReviewSessionSend(_store, _t.Registry, _t.PullRequests, posts: _posts, reviewer: reviewer).SendAsync(id, ReviewSessionSend.ToPullRequest, default)).IsSuccess);
+        _rechecker = new(_store, _posts, _t.Registry, _t.PullRequests, _t.Worktrees, _agent, NullLogger<ReviewSessionRechecker>.Instance, null, OnBehalf(), _actor, reviewer, new OneReviewer(), _t.Clock);
+        return id;
+    }
+
+    /// <summary>The pass that sees the push, then the one after the quiet period.</summary>
+    private async Task SettledRecheckAsync()
+    {
+        await RecheckAsync();
+        _t.Clock.UtcNow += ReviewOnRequest.QuietPeriod;
+        await RecheckAsync();
     }
 
     private sealed class OneReviewer : IReviewerAccounts
