@@ -127,6 +127,18 @@ public sealed partial class GitWorktreeManager(GitCli git, IOptions<GitOptions> 
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<string>> ListFilesAsync(Repository repository, string reference, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        if (await ResolveCommitAsync(repository, reference, cancellationToken).ConfigureAwait(false) is not { } commit)
+        {
+            return [];
+        }
+
+        var files = await git.RunAsync(ClonePathFor(repository), ["ls-tree", "-r", "-z", "--name-only", "--full-tree", commit], cancellationToken).ConfigureAwait(false);
+        return files.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    }
+
     public Task<IReadOnlyList<WorktreeFolder>> ListFoldersAsync(Repository repository, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repository);

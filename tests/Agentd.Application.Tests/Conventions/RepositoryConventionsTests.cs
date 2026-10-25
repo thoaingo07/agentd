@@ -23,6 +23,55 @@ public sealed class RepositoryConventionsTests
         StringAssert.Contains(request.Prompt, "agentd's instructions win");
         Assert.IsLessThan(request.Prompt.IndexOf("## How to work", StringComparison.Ordinal), request.Prompt.IndexOf("<repository-rules>", StringComparison.Ordinal), "the rules come before agentd's workflow");
         StringAssert.Contains(request.Prompt, "Folders with their own rules (read the closest one to each file you touch; it adds to these): `src/Web/AGENTS.md`.");
+        CollectionAssert.AreEqual(new[] { "develop" }, _t.Worktrees.ListedAt, "the folders on the target branch too");
+        Assert.DoesNotContain("<folder-rules", request.Prompt, "a job doesn't know yet which files it will touch");
+    }
+
+    [TestMethod]
+    public async Task Without_a_root_file_the_folders_rules_are_still_pointed_to()
+    {
+        _t.Worktrees.Files.AddRange(["src/Web/AGENTS.md", "src/Web/App.vue"]);
+
+        var request = await _t.RunningJobAsync();
+
+        StringAssert.Contains(request.Prompt, "## The repository's rules (its folders' `AGENTS.md` files on the target branch)");
+        StringAssert.Contains(request.Prompt, "Folders with their own rules (read the closest one to each file you touch; it adds to these): `src/Web/AGENTS.md`.");
+        Assert.DoesNotContain("<repository-rules>", request.Prompt);
+    }
+
+    [TestMethod]
+    public async Task A_review_gets_the_rules_of_the_folders_above_the_changed_files_closest_first()
+    {
+        _t.Worktrees.FileTexts["AGENTS.md"] = "Root rules.";
+        _t.Worktrees.FileTexts["src/AGENTS.md"] = "Source rules.";
+        _t.Worktrees.FileTexts["src/Web/AGENTS.md"] = "Web rules.";
+        _t.Worktrees.FileTexts["docs/AGENTS.md"] = "Docs rules.";
+        _t.Worktrees.Files.AddRange(["AGENTS.md", "src/AGENTS.md", "src/Web/AGENTS.md", "docs/AGENTS.md", "src/Webhooks/AGENTS.md"]);
+
+        var rules = await new RepositoryConventions(_t.Worktrees).ReadAsync(_t.Registry.Repositories[0], "b1", default, ["src/Web/App.vue", "src/Webhooks.cs"]);
+        var prompt = RepositoryConventions.ForReview(rules);
+
+        CollectionAssert.AreEqual(new[] { "src/Web/AGENTS.md", "src/AGENTS.md" }, rules!.Folders!.Select(f => f.File).ToList(), "closest first; not docs/, not src/Webhooks/");
+        Assert.IsTrue(_t.Worktrees.Reads.All(r => r.Reference == "b1"), "the target's rules, never the change's");
+        StringAssert.Contains(prompt, "<repository-rules>\nRoot rules.\n</repository-rules>");
+        StringAssert.Contains(prompt, "<folder-rules file=\"src/Web/AGENTS.md\">\nWeb rules.\n</folder-rules>\n<folder-rules file=\"src/AGENTS.md\">");
+        StringAssert.Contains(prompt, "Other folders with their own rules (read the closest one to each file you touch; it adds to these): `docs/AGENTS.md`, `src/Webhooks/AGENTS.md`.");
+    }
+
+    [TestMethod]
+    public async Task Folder_rules_stop_at_the_budget_and_the_rest_stay_pointers()
+    {
+        _t.Worktrees.FileTexts["a/b/AGENTS.md"] = new string('x', RepositoryConventions.MaxFolderBytes + 10);
+        _t.Worktrees.FileTexts["a/AGENTS.md"] = "A rules.";
+        _t.Worktrees.Files.AddRange(["a/AGENTS.md", "a/b/AGENTS.md"]);
+
+        var rules = await new RepositoryConventions(_t.Worktrees).ReadAsync(_t.Registry.Repositories[0], "b1", default, ["a/b/c.cs"]);
+        var prompt = RepositoryConventions.ForReview(rules);
+
+        Assert.AreEqual(("a/b/AGENTS.md", true), (rules!.Folders!.Single().File, rules.Folders![0].Truncated));
+        StringAssert.Contains(prompt, "(`a/b/AGENTS.md` is longer than this: read the rest yourself.)");
+        StringAssert.Contains(prompt, "Other folders with their own rules (read the closest one to each file you touch; it adds to these): `a/AGENTS.md`.");
+        Assert.DoesNotContain("<repository-rules>", prompt, "no root file");
     }
 
     [TestMethod]
