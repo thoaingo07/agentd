@@ -33,6 +33,15 @@ public sealed class JobOptions
     /// <summary>After the PR opens, watch it for review comments and merge (In Review) instead of finishing at once.</summary>
     public bool ReviewLoop { get; set; } = true;
 
+    /// <summary>
+    /// Green before ready: open the job's PR as a draft and send it to the reviewers once its PR build passes (a failed build
+    /// is a fix round, as always). Needs <see cref="ReviewLoop"/>.
+    /// </summary>
+    public bool GreenBeforeReady { get; set; }
+
+    /// <summary>A draft with no PR build by then goes to the reviewers anyway (the target branch may have no build validation).</summary>
+    public TimeSpan GreenTimeout { get; set; } = TimeSpan.FromMinutes(60);
+
     /// <summary>After the PR is merged, hand off the knowledge and learnings (proposal, agreement, sync PR).</summary>
     public bool Handoff { get; set; } = true;
 

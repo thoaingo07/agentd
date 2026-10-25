@@ -20,7 +20,7 @@ public sealed class PullRequestsAndAuthTests
         var ado = new FakeAdo().On(HttpMethod.Post, PrPath, HttpStatusCode.Created, """{ "pullRequestId": 77 }""");
 
         var pr = await new AzureDevOpsPullRequests(ado.Client()).CreateAsync(
-            s_repo, BranchName.From("ai/1234-fix"), "develop", "Fix login", new string('x', 5000), WorkItemId.From(1234), default);
+            s_repo, BranchName.From("ai/1234-fix"), "develop", "Fix login", new string('x', 5000), WorkItemId.From(1234), draft: true, default);
 
         Assert.AreEqual("https://dev.azure.com/ermsystem/Portal/_git/sysmin/pullrequest/77", pr.Url.ToString());
         var body = JsonNode.Parse(ado.Requests.Single().Body!)!;
@@ -28,6 +28,18 @@ public sealed class PullRequestsAndAuthTests
         Assert.AreEqual("refs/heads/develop", body["targetRefName"]!.GetValue<string>());
         Assert.AreEqual("1234", body["workItemRefs"]![0]!["id"]!.GetValue<string>());
         Assert.AreEqual(4000, body["description"]!.GetValue<string>().Length);
+        Assert.IsTrue(body["isDraft"]!.GetValue<bool>());
+    }
+
+    [TestMethod]
+    public async Task Publishing_a_draft_marks_it_ready_for_review()
+    {
+        var ado = new FakeAdo().On(HttpMethod.Patch, PrPath + "/77", HttpStatusCode.OK, """{ "pullRequestId": 77 }""");
+
+        await new AzureDevOpsPullRequests(ado.Client()).PublishDraftAsync(s_repo, 77, default);
+
+        StringAssert.Contains(ado.Requests.Single().Url, PrPath + "/77?api-version=");
+        Assert.IsFalse(JsonNode.Parse(ado.Requests.Single().Body!)!["isDraft"]!.GetValue<bool>());
     }
 
     [TestMethod]

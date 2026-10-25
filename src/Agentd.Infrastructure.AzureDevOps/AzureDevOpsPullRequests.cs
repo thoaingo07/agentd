@@ -21,7 +21,7 @@ public sealed class AzureDevOpsPullRequests(HttpClient http) : IPullRequestServi
         return first is null ? null : Ref(repository, first["pullRequestId"]!.GetValue<int>());
     }
 
-    public async Task<PullRequestRef> CreateAsync(Repository repository, BranchName source, string target, string title, string description, WorkItemId workItem, CancellationToken cancellationToken)
+    public async Task<PullRequestRef> CreateAsync(Repository repository, BranchName source, string target, string title, string description, WorkItemId workItem, bool draft, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(description);
@@ -32,10 +32,17 @@ public sealed class AzureDevOpsPullRequests(HttpClient http) : IPullRequestServi
             ["title"] = title,
             ["description"] = description.Length > MaxDescriptionLength ? description[..MaxDescriptionLength] : description,
             ["workItemRefs"] = new JsonArray(new JsonObject { ["id"] = workItem.Value.ToString(CultureInfo.InvariantCulture) }),
+            ["isDraft"] = draft,
         };
         var created = await SendAsync(http, HttpMethod.Post, $"{Base(repository)}/pullrequests?api-version={ApiVersion}", body, "application/json", cancellationToken).ConfigureAwait(false)
             ?? throw new AdoException("Creating the pull request returned no body.");
         return Ref(repository, created["pullRequestId"]!.GetValue<int>());
+    }
+
+    public async Task PublishDraftAsync(Repository repository, int pullRequestId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        await SendAsync(http, HttpMethod.Patch, $"{Base(repository)}/pullrequests/{pullRequestId}?api-version={ApiVersion}", new JsonObject { ["isDraft"] = false }, "application/json", cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<PullRequestStatus> GetStatusAsync(Repository repository, int pullRequestId, CancellationToken cancellationToken)

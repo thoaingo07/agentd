@@ -128,6 +128,15 @@ build and conflicts found in one pass make one round. The job's `review_state` r
 (`lastBuildId`) and the conflicted head (`conflictCommit`), so each starts one round; still conflicting after the push
 (a new head) is a new round. Past `Jobs:MaxFixRounds` it asks once to take over.
 
+**Green before ready** (`Jobs:GreenBeforeReady`, off by default; added 2026-10-25). The job's PR opens as a **draft**
+(`isDraft`), so its reviewers aren't asked yet; build validation still runs on it. A failed run is a fix round, as above.
+When the newest run on `refs/pull/<id>/merge` passes (`succeeded` or `partiallySucceeded`), the loop marks the PR ready
+(`PATCH isDraft: false`), which tells the reviewers, and says so in the thread; "ready to complete" waits until then. With
+no run at all after `Jobs:GreenTimeout` (60 minutes; the target branch may have no build validation) it goes out anyway,
+and past `Jobs:MaxFixRounds` it goes out with the failed build for the developer. A draft a person published is left
+alone. `review_state.draftSince` marks agentd's waiting draft, so a fix round's push (the PR already exists) doesn't
+make a new one.
+
 **How it's built.** `PrMonitor` runs in the review monitor's pass (every `Jobs:ReviewPollInterval`, 2 minutes): the
 PR (status, `mergeStatus`), its comments (with the author's `uniqueName`), and its latest PR build (the runs on
 `refs/pull/<id>/merge`). The first signal posts "🔔 … I'll prepare a fix after 5 quiet minutes" in the 👀 thread;

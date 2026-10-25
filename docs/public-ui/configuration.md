@@ -91,6 +91,7 @@ hold other apps' secrets too. Disabled secrets are skipped.
 | `Jobs:Tag` · `Jobs:ClaimTag` · `Jobs:AutoTag` | `ai-workflow` · `ai-in-progress` · `ai-auto` | the work item tags agentd uses |
 | `Jobs:RequirePlanApproval` | `true` | wait for your "approve" before implementing (`ai-auto` skips it per work item) |
 | `Jobs:ReviewLoop` · `Jobs:MaxFixRounds` | `true` · `5` | fix PR comments automatically, up to this many rounds |
+| `Jobs:GreenBeforeReady` · `Jobs:GreenTimeout` | `false` · `01:00:00` | open the PR as a draft and send it to the reviewers once its PR build passes; with no build by the timeout, send it anyway |
 | `Jobs:Handoff` | `true` | propose knowledge for the repository after the merge |
 | `Jobs:PermissionMode` | `Ask` | `Ask` in chat for commands outside the allowlist, or `Auto`: allow them (see [Safety](safety.md)) |
 | `Jobs:PermissionTimeout` | `00:10:00` | no answer in this time is a deny |

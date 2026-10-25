@@ -252,6 +252,96 @@ public sealed class ReviewLoopTests
         StringAssert.Contains(_t.Outbox.Enqueued[^1].Message.Message.Markdown, "⚠️ **The PR build failed**, but the job already ran 0 fix rounds");
     }
 
+    [TestMethod]
+    public async Task Past_the_round_limit_a_draft_goes_to_the_reviewers_with_its_failed_build()
+    {
+        _t.Options.Value.MaxFixRounds = 0;
+        _t.Options.Value.GreenBeforeReady = true;
+        _t.Search = new Builds { Latest = Build(901, "failed") };
+        var job = await InReviewAsync();
+        _t.PullRequests.Details[77] = Pr(draft: true);
+
+        await Review();
+
+        CollectionAssert.AreEqual(new[] { 77 }, _t.PullRequests.Published);
+        StringAssert.EndsWith(_t.Outbox.Enqueued[^1].Message.Message.Markdown, "Please take over, or `!retry`. The draft PR is now open to the reviewers.");
+        Assert.IsNull(_t.Jobs.Get(job).Review.DraftSince);
+    }
+
+    [TestMethod]
+    public async Task Green_before_ready_opens_a_draft_fixes_a_failed_build_then_publishes_it_when_the_build_passes()
+    {
+        _t.Options.Value.GreenBeforeReady = true;
+        var search = new Builds();
+        _t.Search = search;
+        var job = await InReviewAsync();
+        _t.PullRequests.Details[77] = Pr(draft: true);
+
+        CollectionAssert.AreEqual(new[] { true }, _t.PullRequests.Drafts);
+        StringAssert.Contains(_t.Outbox.Enqueued[^1].Message.Message.Markdown, "📝 **Draft PR**");
+        await Review();
+        Assert.IsEmpty(_t.PullRequests.Published, "no build yet: it waits");
+        Assert.IsFalse(_t.Jobs.Get(job).Review.ReadyAnnounced, "not ready while it's a draft");
+
+        search.Latest = Build(901, "failed");
+        await Review();
+        Assert.AreEqual((JobState.Running, 1), (_t.Jobs.Get(job).State, _t.Jobs.Get(job).FixRounds), "a failed build is a fix round, as always");
+        await new ResumeJobTurnHandler(_t.Jobs, _t.Outbox).Handle(new ResumeJobTurn([]), default);
+        _t.PullRequests.Existing = new PullRequestRef(77, new Uri("https://dev.azure.com/ermsystem/Portal/_git/sysmin/pullrequest/77"));
+        Assert.IsTrue((await _t.Finish().Handle(new FinishWork(job, "T", "D", "S"), default)).IsSuccess);
+        await Review();
+        Assert.IsEmpty(_t.PullRequests.Published, "the failed run is still the newest");
+
+        search.Latest = Build(902, "succeeded");
+        await Review();
+
+        CollectionAssert.AreEqual(new[] { 77 }, _t.PullRequests.Published);
+        Assert.IsNull(_t.Jobs.Get(job).Review.DraftSince);
+        Assert.IsTrue(_t.Outbox.Enqueued.Any(m => m.Message.Message.Markdown.StartsWith("✅ **The PR build passed** (sysmin-ci, run 902)", StringComparison.Ordinal)));
+        Assert.IsTrue(_t.Jobs.Get(job).Review.ReadyAnnounced, "then ready, as without the option");
+        await Review();
+        Assert.HasCount(1, _t.PullRequests.Published, "once");
+    }
+
+    [TestMethod]
+    public async Task A_draft_with_no_build_goes_to_the_reviewers_after_the_timeout_and_one_a_person_published_isnt_published_again()
+    {
+        _t.Options.Value.GreenBeforeReady = true;
+        _t.Search = new Builds();
+        var job = await InReviewAsync();
+        _t.PullRequests.Details[77] = Pr(draft: true);
+
+        _t.Clock.UtcNow += _t.Options.Value.GreenTimeout - TimeSpan.FromMinutes(1);
+        await Review();
+        Assert.IsEmpty(_t.PullRequests.Published);
+        _t.Clock.UtcNow += TimeSpan.FromMinutes(1);
+        await Review();
+
+        CollectionAssert.AreEqual(new[] { 77 }, _t.PullRequests.Published);
+        Assert.IsTrue(_t.Outbox.Enqueued.Any(m => m.Message.Message.Markdown.StartsWith("⚠️ **No PR build ran** in 60 minutes", StringComparison.Ordinal)));
+
+        var other = new TestContext();
+        other.Options.Value.ReviewLoop = true;
+        other.Options.Value.GreenBeforeReady = true;
+        var request = await other.RunningJobAsync();
+        await other.Finish().Handle(new FinishWork(request.JobId, "T", "D", "S"), default);
+        other.PullRequests.Details[77] = Pr(draft: false);
+        await other.Review().Handle(new ReviewPullRequests(), default);
+        Assert.IsEmpty(other.PullRequests.Published);
+        Assert.IsNull(other.Jobs.Get(request.JobId).Review.DraftSince, "a person published it");
+    }
+
+    [TestMethod]
+    public async Task Without_the_option_the_pr_isnt_a_draft()
+    {
+        await InReviewAsync();
+
+        CollectionAssert.AreEqual(new[] { false }, _t.PullRequests.Drafts);
+    }
+
+    private static PullRequestDetails Pr(bool draft) =>
+        new(77, "T", null, "agentd", "ai/5617-x", "develop", "h1", PullRequestStatus.Active, draft, new Uri("https://x/pr/77"));
+
     private static BuildHit Build(int id, string result) => new(id, "sysmin-ci", "1", "completed", result, "refs/pull/77/merge", null, "pullRequest", "h1", null, null);
 
     private sealed class Builds : IAzureDevOpsSearch

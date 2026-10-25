@@ -439,12 +439,24 @@ internal sealed class FakePullRequests : IPullRequestService
 
     public List<Guid?> CreatedAs { get; } = [];
 
-    public Task<PullRequestRef> CreateAsync(Repository repository, BranchName source, string target, string title, string description, WorkItemId workItem, CancellationToken cancellationToken)
+    public Task<PullRequestRef> CreateAsync(Repository repository, BranchName source, string target, string title, string description, WorkItemId workItem, bool draft, CancellationToken cancellationToken)
     {
         Created.Add((source.Value, target, title));
+        Drafts.Add(draft);
         Descriptions.Add(description);
         CreatedAs.Add(ActingAs?.Invoke());
         return Task.FromResult(new PullRequestRef(77, new Uri("https://dev.azure.com/ermsystem/Portal/_git/sysmin/pullrequest/77")));
+    }
+
+    /// <summary>Whether each created PR was a draft.</summary>
+    public List<bool> Drafts { get; } = [];
+
+    public List<int> Published { get; } = [];
+
+    public Task PublishDraftAsync(Repository repository, int pullRequestId, CancellationToken cancellationToken)
+    {
+        Published.Add(pullRequestId);
+        return Task.CompletedTask;
     }
 
     public PullRequestStatus Status { get; set; } = PullRequestStatus.Active;
@@ -762,7 +774,7 @@ internal sealed class TestContext
     /// <summary>The PR builds the review loop sees (none when unset).</summary>
     public IAzureDevOpsSearch? Search { get; set; }
 
-    public ReviewPullRequestsHandler Review() => new(Jobs, Registry, PullRequests, Worktrees, Outbox, StartHandoff(), RequestCloseOut(), Options, Search);
+    public ReviewPullRequestsHandler Review() => new(Jobs, Registry, PullRequests, Worktrees, Outbox, StartHandoff(), RequestCloseOut(), Options, Search, Clock);
 
     public RecoverJobsOnStartupHandler Recover() => new(Jobs, Registry, Worktrees, Runner, Clock, Publish());
 
