@@ -135,6 +135,10 @@ internal sealed class McpTestHost : IAsyncDisposable
         public Task<IReadOnlyList<BuildHit>> ListBuildsAsync(string? pipeline, string? branch, string? result, int top, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<BuildHit>>([s_failed]);
 
+        public Task<IReadOnlyList<BuildHit>> ListPullRequestBuildsAsync(Domain.Repositories.Repository repository, int pullRequestId, int top, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<BuildDetail?> GetBuildAsync(Domain.Repositories.Repository repository, int id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<BuildDetail?> GetBuildAsync(int id, CancellationToken cancellationToken) => Task.FromResult<BuildDetail?>(id != s_failed.Id ? null : new BuildDetail(s_failed,
             [new BuildFailure("dotnet test", "Task", "failed", ["Process completed with exit code 1."], "Failed Deploy_ready_probe [12 ms]\nTotal tests: 40, failed: 1")]));
 

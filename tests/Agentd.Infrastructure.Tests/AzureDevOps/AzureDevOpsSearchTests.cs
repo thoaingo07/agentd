@@ -73,6 +73,27 @@ public sealed class AzureDevOpsSearchTests : IDisposable
     }
 
     [TestMethod]
+    public async Task A_prs_builds_are_read_in_its_repositorys_organization_and_project_not_the_configured_one()
+    {
+        var shop = Domain.Repositories.Repository.From(Domain.Repositories.RemoteUrl.Parse("https://dev.azure.com/contoso/Shop/_git/web").Value!, null, "main", "repo:web", []);
+        _ado.On(HttpMethod.Get, "/contoso/Shop/_apis/build/builds", HttpStatusCode.OK, """
+                {"value":[{"id":31,"definition":{"name":"web-ci"},"buildNumber":"1","status":"completed","result":"failed","sourceBranch":"refs/pull/7/merge","reason":"pullRequest"}]}
+                """)
+            .On(HttpMethod.Get, "/contoso/Shop/_apis/build/builds/31", HttpStatusCode.OK, """
+                {"id":31,"definition":{"name":"web-ci"},"buildNumber":"1","status":"completed","result":"failed","sourceBranch":"refs/pull/7/merge","reason":"pullRequest"}
+                """)
+            .On(HttpMethod.Get, "/contoso/Shop/_apis/build/builds/31/timeline", HttpStatusCode.OK, """{"records":[]}""");
+
+        var runs = await Search().ListPullRequestBuildsAsync(shop, 7, 1, default);
+        var detail = await Search().GetBuildAsync(shop, 31, default);
+
+        Assert.AreEqual(("web-ci", "failed"), (runs.Single().Pipeline, runs[0].Result));
+        Assert.AreEqual(31, detail!.Build.Id);
+        StringAssert.Contains(_ado.Requests[0].Url, "branchName=refs%2Fpull%2F7%2Fmerge");
+        Assert.IsTrue(_ado.Requests.All(r => r.Url.Contains("/contoso/Shop/", StringComparison.Ordinal)), "never ermsystem/Portal");
+    }
+
+    [TestMethod]
     public async Task An_unknown_pipeline_has_no_runs_instead_of_every_run()
     {
         _ado.On(HttpMethod.Get, "/ermsystem/Portal/_apis/build/definitions", HttpStatusCode.OK, """{"value":[]}""");

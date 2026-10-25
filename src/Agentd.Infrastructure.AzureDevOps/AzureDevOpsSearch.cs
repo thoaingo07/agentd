@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Agentd.Application.Ports;
+using Agentd.Domain.Repositories;
 using Microsoft.Extensions.Options;
 using static Agentd.Infrastructure.AzureDevOps.AdoHttp;
 
@@ -95,15 +96,36 @@ public sealed partial class AzureDevOpsSearch(HttpClient http, IOptions<AzureDev
         return [.. (builds?["value"]?.AsArray() ?? []).Select(b => Build(b!))];
     }
 
-    public async Task<BuildDetail?> GetBuildAsync(int id, CancellationToken cancellationToken)
+    public Task<BuildDetail?> GetBuildAsync(int id, CancellationToken cancellationToken) => BuildDetailAsync($"{Org}/{Project}", id, cancellationToken);
+
+    public async Task<IReadOnlyList<BuildHit>> ListPullRequestBuildsAsync(Repository repository, int pullRequestId, int top, CancellationToken cancellationToken)
     {
-        var build = await AdoHttp.GetAsync(http, $"{Org}/{Project}/_apis/build/builds/{id}?api-version={ApiVersion}", cancellationToken).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(repository);
+        var branch = Esc(string.Create(CultureInfo.InvariantCulture, $"refs/pull/{pullRequestId}/merge"));
+        var builds = await AdoHttp.GetAsync(http, $"{Scope(repository)}/_apis/build/builds?queryOrder=queueTimeDescending&$top={Math.Clamp(top, 1, MaxTop)}&branchName={branch}&api-version={ApiVersion}",
+            cancellationToken).ConfigureAwait(false);
+        return [.. (builds?["value"]?.AsArray() ?? []).Select(b => Build(b!))];
+    }
+
+    public Task<BuildDetail?> GetBuildAsync(Repository repository, int id, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        return BuildDetailAsync(Scope(repository), id, cancellationToken);
+    }
+
+    /// <summary>A repository's organization and project, for the calls about its PRs.</summary>
+    private static string Scope(Repository r) => $"{Esc(r.AzureDevOps.Organization)}/{Esc(r.AzureDevOps.Project)}";
+
+    /// <summary>One run in <paramref name="scope"/> (<c>org/project</c>), with its failed steps.</summary>
+    private async Task<BuildDetail?> BuildDetailAsync(string scope, int id, CancellationToken cancellationToken)
+    {
+        var build = await AdoHttp.GetAsync(http, $"{scope}/_apis/build/builds/{id}?api-version={ApiVersion}", cancellationToken).ConfigureAwait(false);
         if (build is null)
         {
             return null;
         }
 
-        var timeline = await AdoHttp.GetAsync(http, $"{Org}/{Project}/_apis/build/builds/{id}/timeline?api-version={ApiVersion}", cancellationToken).ConfigureAwait(false);
+        var timeline = await AdoHttp.GetAsync(http, $"{scope}/_apis/build/builds/{id}/timeline?api-version={ApiVersion}", cancellationToken).ConfigureAwait(false);
         var records = (timeline?["records"]?.AsArray() ?? []).Select(r => r!)
             .Where(r => Text(r["result"]) is "failed" or "canceled" || (r["issues"]?.AsArray().Any(i => Text(i?["type"]) == "error") ?? false))
             .OrderBy(r => Text(r["type"]) == "Task" ? 0 : 1)   // the steps first, then the jobs and stages they failed
@@ -117,7 +139,7 @@ public sealed partial class AzureDevOpsSearch(HttpClient http, IOptions<AzureDev
             string? tail = null;
             if (Text(r["type"]) == "Task" && r["log"]?["id"]?.GetValue<int>() is { } logId)
             {
-                tail = Tail(await AdoHttp.GetTextAsync(http, $"{Org}/{Project}/_apis/build/builds/{id}/logs/{logId}?api-version={ApiVersion}", cancellationToken).ConfigureAwait(false));
+                tail = Tail(await AdoHttp.GetTextAsync(http, $"{scope}/_apis/build/builds/{id}/logs/{logId}?api-version={ApiVersion}", cancellationToken).ConfigureAwait(false));
             }
 
             failures.Add(new BuildFailure(Text(r["name"]) ?? "", Text(r["type"]) ?? "", Text(r["result"]) ?? "", issues, tail));

@@ -121,7 +121,8 @@ watched PR** (then it asks in the 👀 thread), and never two at once for the sa
    completed, or `unwatch`, discards it too.
 
 agentd's own PRs keep their job's flow: their fix rounds push as today. The review loop (`ReviewPullRequests`, every
-`Jobs:ReviewPollInterval`) reads the same signals: the latest run on `refs/pull/<id>/merge` failing (its failed steps'
+`Jobs:ReviewPollInterval`) reads the same signals: the latest run on `refs/pull/<id>/merge` (in the repository's own
+organization and project, not the configured `Agentd:AzureDevOps` one: repositories may live in several) failing (its failed steps'
 errors and log end become the round's feedback) and `mergeStatus` `conflicts` (the feedback tells the agent to
 `git merge origin/<target>`, resolve, test and commit; never rebase, since agentd pushes without force). Comments, the
 build and conflicts found in one pass make one round. The job's `review_state` remembers the handled run
