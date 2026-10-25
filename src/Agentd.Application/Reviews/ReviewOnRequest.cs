@@ -11,7 +11,8 @@ namespace Agentd.Application.Reviews;
 /// Review on request (docs/architect/review-sessions.md §11): a person adds an organization's reviewer account to a PR, and on
 /// the review monitor's next pass agentd reviews it as a review session (the rubric, the target's rules, the review step's
 /// model), posts the findings as that account's threads, and votes "waiting for the author" while a blocker is open (never
-/// approving). After that the Send is re-checked after each push like any other (<see cref="ReviewSessionRechecker"/>).
+/// approving). After that the Send is re-checked after each push that has settled, and after each reply, until the PR closes
+/// (<see cref="ReviewSessionRechecker"/>).
 /// </summary>
 public sealed partial class ReviewOnRequest(
     IReviewerAccounts accounts,
@@ -29,6 +30,9 @@ public sealed partial class ReviewOnRequest(
 
     /// <summary>The reviewer account's recent sessions read per pass, to know which PRs it already reviewed.</summary>
     public const int RecentSessions = 500;
+
+    /// <summary>How long a PR's head stays put before the reviewer account reviews the push: a burst of pushes is reviewed once.</summary>
+    public static readonly TimeSpan QuietPeriod = TimeSpan.FromMinutes(5);
 
     private readonly ConcurrentDictionary<string, Task> _running = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _noted = new(StringComparer.OrdinalIgnoreCase);

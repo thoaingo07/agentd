@@ -75,6 +75,7 @@ public sealed class ReviewOnRequestTests
 
         Assert.HasCount(1, _store.Sessions, "once, for the registered repository's PR that isn't a draft");
         Assert.AreEqual(PullRequestVote.None, _t.PullRequests.Votes.Single().Vote, "it never approves");
+        Assert.HasCount(1, _posts.Rows, "a clean review is kept too: the new commits are reviewed");
         Assert.HasCount(1, _agent.Turns);
     }
 

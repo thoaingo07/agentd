@@ -436,10 +436,8 @@ posting under another name. A person's delegated token (`AdoActor`) never applie
 organizations with one and learns who each is (`connectionData`, as it), which is how agentd finds the PRs it's added to.
 
 **Built so far:** the settings, the scope, `TestReviewerAsync` and a `agentd doctor` line per account (R1, #241); the
-Settings form: Azure DevOps → Other organizations → **A reviewer account**, with **Test the reviewer account** (R1b). Next: polling each organization for active PRs the account is
-a reviewer on, reviewing each as a review session and posting the findings as its threads, its vote "waiting for author"
-on blockers and never "approved" (R2); continuous reviewing of new pushes after 5 quiet minutes, re-checking open findings,
-resolving fixed threads, answering replies and a final summary (R3).
+Settings form: Azure DevOps → Other organizations → **A reviewer account**, with **Test the reviewer account** (R1b);
+reviewing on request (R2, #243); following the PR until it closes (R3).
 
 **Reviewing on request (R2).** `ReviewOnRequest`, on each review monitor pass (2 minutes): for each organization with a
 reviewer account, the active PRs that list it as a reviewer (`searchCriteria.reviewerId`, across the organization's
@@ -450,3 +448,14 @@ refused rather than made as agentd). Its vote is **waiting for the author** (-5)
 it never approves. The Send is kept, so `ReviewSessionRechecker` re-checks it after each push and each reply, as the
 account, and sets the vote again. A review a restart left unsent is sent on the next pass; a failed one is tried again on
 a new push. A PR in a repository agentd doesn't know is logged once.
+
+**Following the PR (R3).** The reviewer account's review is kept even when it found nothing, and `ReviewSessionRechecker`
+treats it apart from a person's Send:
+- **Pushes settle first.** A new head is reviewed once it has stayed the PR's head for 5 minutes (`ReviewOnRequest.QuietPeriod`,
+  timed from the pass that first saw it, in memory: a restart waits again), so a burst of pushes is reviewed once, at its
+  last commit. A reply on a finding's thread is answered on the next pass.
+- **New commits after everything's resolved.** A person's Send stops at "all resolved"; the account's review keeps going:
+  the agent is told every finding is resolved and to review what the new commits change, and a new problem gets its thread,
+  reopens the main message and sets the vote back to waiting for the author.
+- **A closing summary.** When the PR completes, the account posts a closed thread: `🏁 Review finished · the PR completed
+  with 3 finding(s): 2 fixed, 1 closed, none open · re-checked 4 time(s), last at abc1234.` An abandoned PR just ends it.

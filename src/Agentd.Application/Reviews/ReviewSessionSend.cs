@@ -123,9 +123,10 @@ public sealed class ReviewSessionSend(
         }
 
         await store.SetStatusAsync(session.Id, ReviewSessionStatus.Sent, null, $"{ToPullRequest}:{pr}", ct).ConfigureAwait(false);
-        if (posts is not null && posted.Count > 0)
+        if (posts is not null && (posted.Count > 0 || asReviewer))
         {
-            // Replies already on the PR don't count: only what people say after the Send.
+            // Replies already on the PR don't count: only what people say after the Send. The reviewer account's clean review is
+            // kept too: it reviews the PR's new commits until it closes.
             await posts.SetAsync(session.Id, pr, new ReviewResult(session.Summary ?? string.Empty, posted, mainThread, DateTimeOffset.UtcNow), session.HeadCommit, ct)
                 .ConfigureAwait(false);
         }

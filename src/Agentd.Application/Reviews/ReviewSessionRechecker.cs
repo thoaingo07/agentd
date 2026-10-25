@@ -3,6 +3,7 @@ using Agentd.Application.Artifacts;
 using Agentd.Application.AzureDevOps;
 using Agentd.Application.Ideas;
 using Agentd.Application.Ports;
+using Agentd.Domain.Common;
 using Agentd.Domain.Jobs.ValueObjects;
 using Agentd.Domain.Repositories;
 using Microsoft.Extensions.Logging;
@@ -14,7 +15,9 @@ namespace Agentd.Application.Reviews;
 /// Re-checks a review page's Send after pushes (review-sessions.md §4), like a chat <c>!review</c>: on each review monitor pass,
 /// a Send whose PR has a new head, or new replies on a finding's thread, while findings are open, gets one agent turn on a
 /// checkout of the new head (<see cref="PostedRechecks"/>); then the PR's threads and main message are updated under the
-/// reviewer's own Azure DevOps identity when they connected it. A completed or abandoned PR ends it.
+/// reviewer's own Azure DevOps identity when they connected it. A completed or abandoned PR ends it. The reviewer account's
+/// reviews (review-sessions.md §11) wait for pushes to settle (<see cref="ReviewOnRequest.QuietPeriod"/>), keep reviewing new
+/// commits after every finding is resolved, and get a closing summary when the PR completes.
 /// </summary>
 public sealed partial class ReviewSessionRechecker(
     IReviewSessionStore sessions,
@@ -28,9 +31,11 @@ public sealed partial class ReviewSessionRechecker(
     AdoOnBehalf? onBehalf = null,
     AdoActor? actor = null,
     AdoReviewer? reviewer = null,
-    IReviewerAccounts? accounts = null)
+    IReviewerAccounts? accounts = null,
+    IClock? clock = null)
 {
     private readonly ConcurrentDictionary<long, Task> _running = new();
+    private readonly ConcurrentDictionary<long, (string Head, DateTimeOffset Since)> _pushes = new();
     private readonly ILogger _logger = logger ?? NullLogger<ReviewSessionRechecker>.Instance;
 
     /// <summary>One pass over the open Sends: done when their PR closed, a re-check when something changed (one at a time per Send).</summary>
@@ -50,14 +55,23 @@ public sealed partial class ReviewSessionRechecker(
                 continue;   // a chat review's session is re-checked in its thread
             }
 
+            var own = session.CreatedBy == ReviewOnRequest.CreatedBy && reviewer is not null;
             var pr = await pullRequests.GetAsync(repo, post.PullRequestId, ct).ConfigureAwait(false);
             if (pr is null || pr.Status != PullRequestStatus.Active)
             {
+                if (own && pr is { Status: PullRequestStatus.Completed })
+                {
+                    await FinishAsync(repo, post, ct).ConfigureAwait(false);
+                }
+
                 await posts.DoneAsync(post.SessionId, ct).ConfigureAwait(false);
+                _pushes.TryRemove(post.SessionId, out _);
                 continue;
             }
 
-            if (ReviewFindings.AllResolved(post.Posted))
+            // The reviewer account reviews a push once it has settled, and keeps reviewing new commits once everything's resolved.
+            var moved = pr.SourceCommit != post.Head && (!own || Settled(post.SessionId, pr.SourceCommit));
+            if (ReviewFindings.AllResolved(post.Posted) && !(own && moved))
             {
                 continue;
             }
@@ -65,7 +79,7 @@ public sealed partial class ReviewSessionRechecker(
             var threads = post.Posted.Findings.Select(f => f.Thread).OfType<int>().ToHashSet();
             var comments = await pullRequests.ListCommentsAsync(repo, post.PullRequestId, ct).ConfigureAwait(false);
             var fresh = comments.Where(c => threads.Contains(c.ThreadId) && (post.Posted.RepliesSeenUntil is not { } seen || c.PublishedAt > seen)).ToList();
-            if (pr.SourceCommit != post.Head || fresh.Count > 0)
+            if (moved || fresh.Count > 0)
             {
                 _ = Start(session, repo, post, pr.SourceCommit, comments);
             }
@@ -98,7 +112,8 @@ public sealed partial class ReviewSessionRechecker(
         var posted = comments.Count == 0 ? post.Posted : post.Posted with { RepliesSeenUntil = comments.Max(c => c.PublishedAt) };
         var worktree = await worktrees.CheckoutCommitAsync(repo, $"review-session-{session.Id}", head, ct).ConfigureAwait(false);
         var prompt = PostedRechecks.Prompt(post.Head, post.Posted, fresh, withDetail: true)
-            + $"\n\nYou reviewed this PR earlier (your summary: {session.Summary}); the checkout is now at its head {head}.";
+            + $"\n\nYou reviewed this PR earlier (your summary: {session.Summary}); the checkout is now at its head {head}."
+            + (ReviewFindings.AllResolved(post.Posted) ? "\nEvery finding is resolved (or there were none): review what the new commits change, and put any problem they bring under \"new\"." : string.Empty);
         var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, session.Id,
             new BrainstormTurn(session.Id, worktree, Guid.NewGuid(), false, prompt, session.Model, session.Effort, ThreadTurnKind.ReviewSession, Profile: session.Profile), ct).ConfigureAwait(false);
         var (_, recheck, problem) = ReviewFindings.ExtractRecheck(reply.Text ?? string.Empty, post.Posted.Findings.Count);
@@ -126,6 +141,44 @@ public sealed partial class ReviewSessionRechecker(
             var who = await accounts.WhoAsync(repo.AzureDevOps.Organization, ct).ConfigureAwait(false);
             await ReviewOnRequest.VoteAsync(pullRequests, reviewer!, repo, post.PullRequestId, who.Id, applied.Result.Findings, ct).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Whether <paramref name="head"/> has been the PR's head for the quiet period (the first time it's seen starts it).</summary>
+    private bool Settled(long sessionId, string head)
+    {
+        var now = clock?.UtcNow ?? DateTimeOffset.UtcNow;
+        var seen = _pushes.AddOrUpdate(sessionId, (head, now), (_, s) => s.Head == head ? s : (head, now));
+        return now - seen.Since >= ReviewOnRequest.QuietPeriod;
+    }
+
+    /// <summary>The reviewer account's closing summary on a completed PR, as it: a closed thread, so it's on the record only.</summary>
+    private async Task FinishAsync(Repository repo, ReviewSessionPost post, CancellationToken ct)
+    {
+        try
+        {
+            using (reviewer!.Begin())
+            {
+                var thread = await pullRequests.CreateThreadAsync(repo, post.PullRequestId, ClosingSummary(post), null, null, ct).ConfigureAwait(false);
+                await pullRequests.SetThreadStatusAsync(repo, post.PullRequestId, thread, PullRequestThreadStatus.Closed, ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogPostFailed(_logger, ex, post.SessionId);   // the review still ends
+        }
+    }
+
+    /// <summary>"🏁 **Review finished** · the PR completed with 3 finding(s): 2 fixed, 1 closed, none open · re-checked 4 time(s), last at abc1234."</summary>
+    internal static string ClosingSummary(ReviewSessionPost post)
+    {
+        ArgumentNullException.ThrowIfNull(post);
+        var findings = post.Posted.Findings;
+        var open = findings.Count(f => (f.Status ?? ReviewFindings.Open) == ReviewFindings.Open);
+        var counts = findings.Count == 0 ? "no findings"
+            : $"{findings.Count} finding(s): {findings.Count(f => f.Status == ReviewFindings.Fixed)} fixed, {findings.Count(f => f.Status == ReviewFindings.Closed)} closed, {(open == 0 ? "none" : open)} open";
+        var head = post.Head is { Length: > 0 } h ? h[..Math.Min(7, h.Length)] : null;
+        return $"🏁 **Review finished** · the PR completed with {counts}" +
+            $"{(post.Rechecks.Count > 0 ? $" · re-checked {post.Rechecks.Count} time(s)" : string.Empty)}{(head is null ? string.Empty : $", last at {head}")}.";
     }
 
     private static SessionRecheck Entry(string head, ReviewResult result, int added, string? problem) => new(
