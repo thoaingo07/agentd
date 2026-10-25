@@ -45,7 +45,7 @@ public static class SetupEndpoints
             {
                 var step = service.GetAzureDevOps();
                 return TypedResults.Ok(new AzureDevOpsStepVm(step.Organization, step.Project, step.Auth, SecretStatusVm.From(step.Pat),
-                    step.TenantId, step.ClientId, SecretStatusVm.From(step.ClientSecret ?? SecretStatus.Missing)));
+                    step.TenantId, step.ClientId, SecretStatusVm.From(step.ClientSecret ?? SecretStatus.Missing), [.. (step.Organizations ?? []).Select(OrganizationVm.From)]));
             })
             .WithName($"Get{prefix}AzureDevOps");
         setup.MapPut("/azure-devops", async (AzureDevOpsRequest? body, ClaimsPrincipal user, [FromServices] SetupService service, CancellationToken ct) =>
@@ -54,6 +54,15 @@ public static class SetupEndpoints
         setup.MapPost("/azure-devops/test", async (AzureDevOpsRequest? body, [FromServices] SetupService service, CancellationToken ct) =>
             TooLong(body?.Pat) ?? TooLong(body?.ClientSecret) ?? Check(await service.TestAzureDevOpsAsync(body is null ? null : Input(body), ct).ConfigureAwait(false)))
             .WithName($"Test{prefix}AzureDevOps").Accepts<AzureDevOpsRequest>("application/json").Produces<StepCheckVm>().ProducesProblem(StatusCodes.Status400BadRequest);
+        setup.MapPut("/azure-devops/organizations", async (OrganizationRequest? body, ClaimsPrincipal user, [FromServices] SetupService service, CancellationToken ct) =>
+            TooLong(body?.Pat) ?? TooLong(body?.ClientSecret) ?? (await service.SaveOrganizationAsync(Organization(body), By(user), ct).ConfigureAwait(false)).ToHttpResult(Saved))
+            .WithName($"Save{prefix}AzureDevOpsOrganization").Accepts<OrganizationRequest>("application/json").Produces<SaveResultVm>().ProducesProblem(StatusCodes.Status400BadRequest);
+        setup.MapDelete("/azure-devops/organizations/{name}", async (string name, ClaimsPrincipal user, [FromServices] SetupService service, CancellationToken ct) =>
+            (await service.RemoveOrganizationAsync(name, By(user), ct).ConfigureAwait(false)).ToHttpResult(Saved))
+            .WithName($"Remove{prefix}AzureDevOpsOrganization").Produces<SaveResultVm>().ProducesProblem(StatusCodes.Status404NotFound);
+        setup.MapPost("/azure-devops/organizations/test", async (OrganizationRequest? body, [FromServices] SetupService service, CancellationToken ct) =>
+            TooLong(body?.Pat) ?? TooLong(body?.ClientSecret) ?? Check(await service.TestOrganizationAsync(Organization(body), ct).ConfigureAwait(false)))
+            .WithName($"Test{prefix}AzureDevOpsOrganization").Accepts<OrganizationRequest>("application/json").Produces<StepCheckVm>().ProducesProblem(StatusCodes.Status400BadRequest);
 
         setup.MapGet("/git-key", ([FromServices] SetupService service) => TypedResults.Ok(GitKeyStepVm.From(service.GetGitKey())))
             .WithName($"Get{prefix}GitKey");
@@ -174,6 +183,15 @@ public static class SetupEndpoints
     /// <param name="ClientSecret">A new client secret; empty keeps the stored one.</param>
     public sealed record AzureDevOpsRequest(string? Organization, string? Project, string? Auth, string? Pat, string? TenantId = null, string? ClientId = null, string? ClientSecret = null);
 
+    /// <summary>An organization's own sign-in. An empty <c>Pat</c> or <c>ClientSecret</c> keeps the saved one.</summary>
+    /// <param name="Name">The organization's name or URL.</param>
+    /// <param name="Auth"><c>Pat</c>, <c>AzCli</c>, <c>Entra</c> or <c>ServicePrincipal</c>.</param>
+    /// <param name="TenantId">The service principal's (or Entra sign-in's) directory.</param>
+    /// <param name="ClientId">The service principal's application (client) id.</param>
+    /// <param name="Pat">A new token; empty keeps the stored one.</param>
+    /// <param name="ClientSecret">A new client secret; empty keeps the stored one.</param>
+    public sealed record OrganizationRequest(string? Name, string? Auth, string? TenantId, string? ClientId, string? Pat, string? ClientSecret);
+
     /// <summary>A token from <c>claude setup-token</c>. On Test, empty means "the saved one, else the server's login".</summary>
     public sealed record ClaudeTokenRequest(string? Token);
 
@@ -203,6 +221,9 @@ public static class SetupEndpoints
 
     private static AzureDevOpsInput Input(AzureDevOpsRequest? body) =>
         new(body?.Organization ?? string.Empty, body?.Project ?? string.Empty, body?.Auth ?? SetupService.AzCliAuth, body?.Pat, body?.TenantId, body?.ClientId, body?.ClientSecret);
+
+    private static OrganizationInput Organization(OrganizationRequest? body) =>
+        new(body?.Name ?? string.Empty, body?.Auth ?? SetupService.AzCliAuth, body?.TenantId, body?.ClientId, body?.Pat, body?.ClientSecret);
 
     private static ProfileInput Profile(ProfileRequest? body) =>
         new(body?.Name ?? string.Empty, body?.BaseUrl, body?.Model, body?.SmallModel, body?.ApiKey);

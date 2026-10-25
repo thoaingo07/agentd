@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { ApiError, get, send } from '../../api/http'
-import type { ArtifactStorageRequest, ArtifactStorageStep, FoldersRequest, FoldersStep, AzureDevOpsRequest, AzureDevOpsStep, ChatRequest, ChatStep, ClaudeStep, DatabaseStep, FinishResult, GitKeyStep, ModelsStep, ProfileRequest, RepositoryEntry, RepositoryRequest, ReviewItem, SaveResult, SetupSession, StepCheck, StepModel } from '../../api/types'
+import type { ArtifactStorageRequest, ArtifactStorageStep, FoldersRequest, FoldersStep, AzureDevOpsRequest, AzureDevOpsStep, ChatRequest, ChatStep, ClaudeStep, DatabaseStep, FinishResult, GitKeyStep, ModelsStep, OrganizationRequest, ProfileRequest, RepositoryEntry, RepositoryRequest, ReviewItem, SaveResult, SetupSession, StepCheck, StepModel } from '../../api/types'
 
 /**
  * The wizard's state. Secrets are write-only: they're sent once and never kept here; the server answers with
@@ -77,6 +77,26 @@ export const useSetupStore = defineStore('setup', () => {
   /** Tests the given values (an empty PAT or client secret: the saved one). Nothing is saved. */
   function testAzureDevOps(input: AzureDevOpsRequest): Promise<StepCheck> {
     return send<StepCheck>('POST', `${base.value}/azure-devops/test`, { ...input, pat: input.pat?.trim() || null, clientSecret: input.clientSecret?.trim() || null })
+  }
+
+  const organizationBody = (input: OrganizationRequest) => ({ ...input, pat: input.pat?.trim() || null, clientSecret: input.clientSecret?.trim() || null })
+
+  /** Gives an organization its own sign-in; an empty PAT or client secret keeps the saved one (required the first time). */
+  async function saveOrganization(input: OrganizationRequest): Promise<SaveResult> {
+    const result = await send<SaveResult>('PUT', `${base.value}/azure-devops/organizations`, organizationBody(input))
+    await loadAzureDevOps()
+    return saved(result)
+  }
+
+  async function removeOrganization(name: string): Promise<SaveResult> {
+    const result = await send<SaveResult>('DELETE', `${base.value}/azure-devops/organizations/${encodeURIComponent(name)}`)
+    await loadAzureDevOps()
+    return saved(result)
+  }
+
+  /** Signs in to the organization with the given values (an empty secret: the saved one). Nothing is saved. */
+  function testOrganization(input: OrganizationRequest): Promise<StepCheck> {
+    return send<StepCheck>('POST', `${base.value}/azure-devops/organizations/test`, organizationBody(input))
   }
 
   async function loadGitKey(): Promise<void> {
@@ -231,7 +251,7 @@ export const useSetupStore = defineStore('setup', () => {
 
   return {
     base, session, expiresAt, database, azureDevOps, gitKey, claude, chat, repositories, models, artifactStorage, folders, review, completedAt, restartRequired,
-    loadSession, loadDatabase, saveDatabase, testDatabase, migrateDatabase, loadAzureDevOps, saveAzureDevOps, testAzureDevOps,
+    loadSession, loadDatabase, saveDatabase, testDatabase, migrateDatabase, loadAzureDevOps, saveAzureDevOps, testAzureDevOps, saveOrganization, removeOrganization, testOrganization,
     loadGitKey, generateGitKey, testGitAccess, loadClaude, saveClaudeToken, removeClaudeToken, testClaude,
     loadChat, saveChat, testChat, loadRepositories, addRepository, removeRepository, testRepository,
     loadModels, saveProfile, removeProfile, testProfile, saveSteps, loadReview, finish,

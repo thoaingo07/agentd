@@ -34,7 +34,7 @@ beforeEach(() => {
     'PUT /api/setup/database': json({ restartRequired: true }),
     'POST /api/setup/database/test': json({ ok: false, message: 'password authentication failed', fix: 'check the password' }),
     'POST /api/setup/database/migrate': json({ ok: true, message: 'Applied 17 migration(s).', fix: null }),
-    'GET /api/setup/azure-devops': json({ organization: 'myorg', project: 'Portal', auth: 'Pat', pat: set, tenantId: null, clientId: null, clientSecret: unset }),
+    'GET /api/setup/azure-devops': json({ organization: 'myorg', project: 'Portal', auth: 'Pat', pat: set, tenantId: null, clientId: null, clientSecret: unset, organizations: [] }),
     'PUT /api/setup/azure-devops': json({ restartRequired: true }),
     'POST /api/setup/azure-devops/test': json({ ok: true, message: 'Signed in to myorg/Portal.', fix: null }),
     'GET /api/setup/git-key': json({ exists: false, publicKey: null, fingerprint: null, path: null, overHttps: false }),
@@ -172,7 +172,7 @@ describe('steps', () => {
     await client!.setValue('22222222-2222-2222-2222-222222222222')
     await step.get('input[type="password"]').setValue('app-SECRET')
     routes['GET /api/setup/azure-devops'] = json({ organization: 'myorg', project: 'Portal', auth: 'ServicePrincipal', pat: set,
-      tenantId: '11111111-1111-1111-1111-111111111111', clientId: '22222222-2222-2222-2222-222222222222', clientSecret: set })
+      tenantId: '11111111-1111-1111-1111-111111111111', clientId: '22222222-2222-2222-2222-222222222222', clientSecret: set, organizations: [] })
     await step.findAll('button').find((b) => b.text() === 'Save')!.trigger('click')
     await flushPromises()
 
@@ -203,6 +203,41 @@ describe('steps', () => {
       { organization: 'myorg', project: 'Portal', auth: 'Entra', pat: null, tenantId: null, clientId: null, clientSecret: null },
       { organization: 'myorg', project: 'Portal', auth: 'Entra', pat: null, tenantId: 'contoso.onmicrosoft.com', clientId: null, clientSecret: null },
     ])
+  })
+
+  it('azure devops: another organization gets its own service principal, tested, saved write-only, then removed', async () => {
+    routes['PUT /api/setup/azure-devops/organizations'] = json({ restartRequired: true })
+    routes['POST /api/setup/azure-devops/organizations/test'] = json({ ok: true, message: 'Signed in to contoso as agentd-contoso.', fix: null })
+    routes['DELETE /api/setup/azure-devops/organizations/contoso'] = json({ restartRequired: true })
+    const step = mount(AzureDevOpsStep, { global: { plugins: [router()] } })
+    await flushPromises()
+
+    await step.findAll('button').find((b) => b.text() === 'Add an organization')!.trigger('click')
+    const form = step.get('form')
+    await form.get('input[placeholder^="contoso"]').setValue(' contoso ')
+    const [, tenant, client] = form.findAll('input:not([type="password"])')
+    await tenant!.setValue('33333333-3333-3333-3333-333333333333')
+    await client!.setValue('44444444-4444-4444-4444-444444444444')
+    await form.get('input[type="password"]').setValue('contoso-SECRET')
+    await form.findAll('button').find((b) => b.text() === 'Test')!.trigger('click')
+    await flushPromises()
+    expect(step.text()).toContain('Signed in to contoso as agentd-contoso.')
+    routes['GET /api/setup/azure-devops'] = json({ organization: 'myorg', project: 'Portal', auth: 'Pat', pat: set, tenantId: null, clientId: null, clientSecret: unset,
+      organizations: [{ name: 'contoso', auth: 'ServicePrincipal', tenantId: '33333333-3333-3333-3333-333333333333', clientId: '44444444-4444-4444-4444-444444444444', pat: unset, clientSecret: set }] })
+    await form.trigger('submit')
+    await flushPromises()
+
+    const sent = { name: 'contoso', auth: 'ServicePrincipal', pat: null, clientSecret: 'contoso-SECRET', tenantId: '33333333-3333-3333-3333-333333333333', clientId: '44444444-4444-4444-4444-444444444444' }
+    expect(calls.find((c) => c.method === 'POST' && c.path === '/api/setup/azure-devops/organizations/test')?.body).toEqual(sent)
+    expect(calls.find((c) => c.method === 'PUT' && c.path === '/api/setup/azure-devops/organizations')?.body).toEqual(sent)
+    expect(step.find('form').exists()).toBe(false)
+    expect(step.text()).toContain('contoso')
+    expect(step.text()).toContain('ready')
+    expect(JSON.stringify(useSetupStore().$state)).not.toContain('SECRET')
+
+    await step.findAll('button').find((b) => b.text() === 'Remove')!.trigger('click')
+    await flushPromises()
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/setup/azure-devops/organizations/contoso')).toBe(true)
   })
 
   it('git: over HTTPS it says no SSH key is needed', async () => {

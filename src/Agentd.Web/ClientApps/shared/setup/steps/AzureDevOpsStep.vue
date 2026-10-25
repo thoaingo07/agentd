@@ -4,6 +4,7 @@ import { ApiError } from '../../api/http'
 import type { StepCheck } from '../../api/types'
 import { AgButton } from '../../components/ui'
 import CheckResult from '../components/CheckResult.vue'
+import OrganizationSignIns from '../components/OrganizationSignIns.vue'
 import SecretField from '../components/SecretField.vue'
 import { useSetupStore } from '../stores/setup'
 
@@ -186,5 +187,6 @@ async function run(action: 'test' | 'save'): Promise<void> {
       :check="check"
       :error="error"
     />
+    <OrganizationSignIns />
   </section>
 </template>

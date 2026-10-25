@@ -1188,6 +1188,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/azure-devops/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SaveSetupAzureDevOpsOrganization"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/azure-devops/organizations/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["RemoveSetupAzureDevOpsOrganization"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/azure-devops/organizations/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TestSetupAzureDevOpsOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/git-key": {
         parameters: {
             query?: never;
@@ -1620,7 +1668,10 @@ export interface components {
             /** @description A new client secret; empty keeps the stored one. */
             clientSecret?: null | string;
         };
-        /** @description `Auth` is `Pat`, `AzCli`, `Entra` or `ServicePrincipal` (tenant and client ids; the client secret as a status only). */
+        /**
+         * @description `Auth` is `Pat`, `AzCli`, `Entra` or `ServicePrincipal` (tenant and client ids; the client secret as a
+         *     status only). `Organizations` are those with their own sign-in; the others use this one.
+         */
         AzureDevOpsStepVm: {
             organization: null | string;
             project: null | string;
@@ -1629,6 +1680,7 @@ export interface components {
             tenantId: null | string;
             clientId: null | string;
             clientSecret: components["schemas"]["SecretStatusVm"];
+            organizations: components["schemas"]["OrganizationVm"][];
         };
         /** @description A chat and its whole conversation; `thinking`: the agent is writing an answer. */
         ChatDetailVm: {
@@ -2277,6 +2329,30 @@ export interface components {
             failed: components["schemas"]["RepositoryProblemVm"][];
             /** Format: date-time */
             fetchedAt: string;
+        };
+        /** @description An organization's own sign-in. An empty `Pat` or `ClientSecret` keeps the saved one. */
+        OrganizationRequest: {
+            /** @description The organization's name or URL. */
+            name: null | string;
+            /** @description `Pat`, `AzCli`, `Entra` or `ServicePrincipal`. */
+            auth: null | string;
+            /** @description The service principal's (or Entra sign-in's) directory. */
+            tenantId: null | string;
+            /** @description The service principal's application (client) id. */
+            clientId: null | string;
+            /** @description A new token; empty keeps the stored one. */
+            pat: null | string;
+            /** @description A new client secret; empty keeps the stored one. */
+            clientSecret: null | string;
+        };
+        /** @description An organization's own sign-in: `Auth` as above; the PAT and client secret as statuses only. */
+        OrganizationVm: {
+            name: string;
+            auth: string;
+            tenantId: null | string;
+            clientId: null | string;
+            pat: components["schemas"]["SecretStatusVm"];
+            clientSecret: components["schemas"]["SecretStatusVm"];
         };
         PermissionAnswerRequest: {
             choice: string;
@@ -5528,6 +5604,103 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": null | components["schemas"]["AzureDevOpsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepCheckVm"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SaveSetupAzureDevOpsOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["OrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveResultVm"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RemoveSetupAzureDevOpsOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveResultVm"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    TestSetupAzureDevOpsOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["OrganizationRequest"];
             };
         };
         responses: {

@@ -544,6 +544,70 @@ public sealed class SetupServiceTests
         _config.Values["AzureDevOps:Project"] = "Portal";
     }
 
+    private static readonly OrganizationInput s_contoso = new("https://dev.azure.com/Contoso/", "ServicePrincipal", Tenant, Client, null, "sp-SECRET-contoso");
+
+    [TestMethod]
+    public async Task An_organization_gets_its_own_service_principal_with_the_secret_in_the_store()
+    {
+        var result = await Service().SaveOrganizationAsync(s_contoso, "admin", CancellationToken.None);
+
+        Assert.IsTrue(result.IsSuccess, result.Error?.Message);
+        Assert.AreEqual(("ServicePrincipal", Tenant, Client),
+            (_config.Values["AzureDevOps:Organizations:contoso:Auth"], _config.Values["AzureDevOps:Organizations:contoso:TenantId"], _config.Values["AzureDevOps:Organizations:contoso:ClientId"]), "by its lowercase name");
+        Assert.AreEqual("sp-SECRET-contoso", _secrets.Values["AzureDevOps:Organizations:contoso:ClientSecret"]);
+        Assert.IsFalse(_config.Values.ContainsValue("sp-SECRET-contoso"));
+        Assert.IsFalse(_audit.Changes.Any(c => c.Key.Contains("SECRET", StringComparison.Ordinal)));
+        var listed = Service().GetAzureDevOps().Organizations!.Single();
+        Assert.AreEqual(("contoso", "ServicePrincipal", Tenant, true, false), (listed.Name, listed.Auth, listed.TenantId, listed.ClientSecret.Set, listed.Pat.Set));
+    }
+
+    [TestMethod]
+    public async Task Switching_an_organization_to_a_pat_removes_its_client_secret_and_removing_it_removes_both()
+    {
+        await Service().SaveOrganizationAsync(s_contoso, "admin", CancellationToken.None);
+
+        var pat = await Service().SaveOrganizationAsync(new OrganizationInput("contoso", "Pat", null, null, "pat-SECRET-contoso", null), "admin", CancellationToken.None);
+
+        Assert.IsTrue(pat.IsSuccess, pat.Error?.Message);
+        Assert.IsFalse(_secrets.Values.ContainsKey("AzureDevOps:Organizations:contoso:ClientSecret"), "an unused secret isn't kept");
+        Assert.IsNull(_config.Values.GetValueOrDefault("AzureDevOps:Organizations:contoso:ClientId"));
+
+        var removed = await Service().RemoveOrganizationAsync("Contoso", "admin", CancellationToken.None);
+
+        Assert.IsTrue(removed.IsSuccess);
+        Assert.IsEmpty(Service().GetAzureDevOps().Organizations!);
+        Assert.IsEmpty(_secrets.Values);
+        Assert.AreEqual("not_found", (await Service().RemoveOrganizationAsync("contoso", "admin", CancellationToken.None)).Error?.Code);
+    }
+
+    [TestMethod]
+    [DataRow("myorg", "Pat", "pat", "default organization")]
+    [DataRow("contoso", "Pat", null, "personal access token")]
+    [DataRow("contoso", "ServicePrincipal", null, "client secret")]
+    [DataRow("not an org", "AzCli", null, "organization")]
+    public async Task An_organization_sign_in_that_cant_work_is_refused(string name, string auth, string? secret, string expected)
+    {
+        _config.Values["AzureDevOps:Organization"] = "MyOrg";
+
+        var result = await Service().SaveOrganizationAsync(new OrganizationInput(name, auth, Tenant, Client, auth == "Pat" ? secret : null, auth == "Pat" ? null : secret), "admin", CancellationToken.None);
+
+        Assert.AreEqual("validation", result.Error?.Code);
+        StringAssert.Contains(result.Error!.Message, expected);
+        Assert.IsFalse(_config.Values.Keys.Any(k => k.StartsWith(SetupService.OrganizationsSection, StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task Testing_an_organization_signs_in_there_with_the_saved_secret_when_none_is_given()
+    {
+        await Service().SaveOrganizationAsync(s_contoso, "admin", CancellationToken.None);
+
+        var check = await Service().TestOrganizationAsync(s_contoso with { ClientSecret = null }, CancellationToken.None);
+
+        Assert.IsTrue(check.Ok);
+        var tested = _azureDevOps.SignIns.Single();
+        Assert.AreEqual(("contoso", string.Empty, "sp-SECRET-contoso"), (tested.Organization, tested.Project, tested.Principal!.ClientSecret));
+    }
+
     private static readonly ProfileInput s_deepseek = new("DeepSeek", "https://api.deepseek.com/anthropic/", "deepseek-flash", "deepseek-flash", "sk-SECRET-deepseek");
 
     [TestMethod]
@@ -652,7 +716,7 @@ public sealed class SetupServiceTests
         public string? SetBelow(string key) => AppSettings.ContainsKey(key) ? "appsettings.json" : null;
 
         public IReadOnlyList<string> Children(string section) =>
-            [.. Values.Keys.Where(k => k.StartsWith(section + ":", StringComparison.OrdinalIgnoreCase)).Select(k => k[(section.Length + 1)..].Split(':')[0]).Distinct(StringComparer.OrdinalIgnoreCase)];
+            [.. Values.Where(e => e.Value is not null).Select(e => e.Key).Where(k => k.StartsWith(section + ":", StringComparison.OrdinalIgnoreCase)).Select(k => k[(section.Length + 1)..].Split(':')[0]).Distinct(StringComparer.OrdinalIgnoreCase)];
 
         public Task SetAsync(IReadOnlyDictionary<string, string?> values, CancellationToken cancellationToken)
         {
@@ -726,6 +790,14 @@ public sealed class SetupServiceTests
         public Task<StepCheck> TestAsync(AzureDevOpsConnection connection, JobOptions jobs, CancellationToken cancellationToken)
         {
             Tested.Add(connection);
+            return Task.FromResult(new StepCheck(true, "signed in"));
+        }
+
+        public List<AzureDevOpsConnection> SignIns { get; } = [];
+
+        public Task<StepCheck> TestSignInAsync(AzureDevOpsConnection connection, CancellationToken cancellationToken)
+        {
+            SignIns.Add(connection);
             return Task.FromResult(new StepCheck(true, "signed in"));
         }
     }

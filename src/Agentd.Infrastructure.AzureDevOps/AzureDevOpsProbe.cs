@@ -21,22 +21,29 @@ public sealed class AzureDevOpsProbe(Func<HttpMessageHandler>? primary = null, I
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(jobs);
-        var options = new AzureDevOpsOptions
+        var options = new AzureDevOpsOptions { Organization = connection.Organization, Project = connection.Project };
+        return await RunAsync(connection, async http =>
         {
-            Organization = connection.Organization,
-            Project = connection.Project,
-            Auth = connection switch
-            {
-                { UsePat: true } => AzureDevOpsAuth.Pat,
-                { Principal: not null } => AzureDevOpsAuth.ServicePrincipal,
-                { Entra: true } => AzureDevOpsAuth.Entra,
-                _ => AzureDevOpsAuth.AzCli,
-            },
-            Pat = connection.Pat,
-        };
+            var waiting = await new AzureDevOpsWorkItemSource(http, Options.Create(options))
+                .QueryTaggedAsync(jobs.Tag, jobs.ClaimTag, [.. jobs.States], cancellationToken).ConfigureAwait(false);
+            return new StepCheck(true, $"Signed in to {connection.Organization}/{connection.Project}. {waiting.Count} work item(s) tagged '{jobs.Tag}' are waiting.");
+        }, "check the organization and project names", cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<StepCheck> TestSignInAsync(AzureDevOpsConnection connection, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        return await RunAsync(connection, async http =>
+            new StepCheck(true, $"Signed in to {connection.Organization} as {await AdoConnection.WhoAsync(http, connection.Organization, cancellationToken).ConfigureAwait(false)}."),
+            "check the organization's name", cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Signs in as <paramref name="connection"/> says and runs <paramref name="check"/>; a refusal becomes what to fix.</summary>
+    private async Task<StepCheck> RunAsync(AzureDevOpsConnection connection, Func<HttpClient, Task<StepCheck>> check, string names, CancellationToken cancellationToken)
+    {
         var auth = connection switch
         {
-            { UsePat: true } => new PatAuthProvider(Options.Create(options)),
+            { UsePat: true, Pat: var pat } => new PatAuthProvider(() => pat, "the token"),
             { Principal: { } sp } => principal?.Invoke(sp) ?? AzCliAuthProvider.ForServicePrincipal(sp.TenantId, sp.ClientId, sp.ClientSecret),
             { Entra: true } => entra?.Invoke(connection.TenantId) ?? AzCliAuthProvider.ForEntra(connection.TenantId),
             _ => azCli ?? new AzCliAuthProvider(),
@@ -44,22 +51,20 @@ public sealed class AzureDevOpsProbe(Func<HttpMessageHandler>? primary = null, I
         try
         {
             using var handler = new AdoAuthHandler(auth) { InnerHandler = primary?.Invoke() ?? new SocketsHttpHandler { AllowAutoRedirect = false } };
-            using var http = new HttpClient(handler) { BaseAddress = options.BaseUrl, Timeout = Timeout };
-            var waiting = await new AzureDevOpsWorkItemSource(http, Options.Create(options))
-                .QueryTaggedAsync(jobs.Tag, jobs.ClaimTag, [.. jobs.States], cancellationToken).ConfigureAwait(false);
-            return new StepCheck(true, $"Signed in to {connection.Organization}/{connection.Project}. {waiting.Count} work item(s) tagged '{jobs.Tag}' are waiting.");
+            using var http = new HttpClient(handler) { BaseAddress = new AzureDevOpsOptions().BaseUrl, Timeout = Timeout };
+            return await check(http).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is AdoException or HttpRequestException or TaskCanceledException or Azure.Identity.CredentialUnavailableException or Azure.Identity.AuthenticationFailedException
                                    && !cancellationToken.IsCancellationRequested)
         {
             return new StepCheck(false, ex is TaskCanceledException ? "Azure DevOps didn't answer in time." : ex.Message, connection switch
             {
-                { UsePat: true } => "check the organization and project names, and that the token has Work Items (read & write), Code (read & write) and Build (read)",
+                { UsePat: true } => $"{names}, and that the token has Work Items (read & write), Code (read & write) and Build (read)",
                 { Principal: not null } => "check the tenant, client id and secret (not the secret's id), that the organization is connected to this Entra tenant, " +
                     "and that the app is added to the organization (Users) with a Basic license and project access",
                 { Entra: true } => "sign in to Azure as the user agentd runs as (Visual Studio, Azure PowerShell `Connect-AzAccount`, `az login` or `azd auth login`), " +
                     "or give an Azure VM a managed identity added to the organization; set the tenant if the sign-in knows several",
-                _ => "run `az login` on the server as the user agentd runs as, and check the organization and project names",
+                _ => $"run `az login` on the server as the user agentd runs as, and {names}",
             });
         }
         finally

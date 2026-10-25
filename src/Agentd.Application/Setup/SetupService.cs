@@ -10,7 +10,14 @@ namespace Agentd.Application.Setup;
 public sealed record DatabaseStep(SecretStatus ConnectionString);
 
 /// <summary>The Azure DevOps step. <see cref="Auth"/> is <c>Pat</c>, <c>AzCli</c>, <c>Entra</c> or <c>ServicePrincipal</c>.</summary>
-public sealed record AzureDevOpsStep(string? Organization, string? Project, string Auth, SecretStatus Pat, string? TenantId = null, string? ClientId = null, SecretStatus? ClientSecret = null);
+public sealed record AzureDevOpsStep(string? Organization, string? Project, string Auth, SecretStatus Pat, string? TenantId = null, string? ClientId = null, SecretStatus? ClientSecret = null,
+    IReadOnlyList<OrganizationView>? Organizations = null);
+
+/// <summary>An organization with its own sign-in (<c>AzureDevOps:Organizations:&lt;name&gt;</c>); its secrets as statuses only.</summary>
+public sealed record OrganizationView(string Name, string Auth, string? TenantId, string? ClientId, SecretStatus Pat, SecretStatus ClientSecret);
+
+/// <summary>An organization's own sign-in to save or test; an empty <c>Pat</c> or <c>ClientSecret</c> keeps the saved one.</summary>
+public sealed record OrganizationInput(string Name, string Auth, string? TenantId, string? ClientId, string? Pat, string? ClientSecret);
 
 /// <param name="Organization">A name or URL (<c>https://dev.azure.com/myorg</c>, <c>https://myorg.visualstudio.com</c>).</param>
 /// <param name="Project">The project name.</param>
@@ -166,7 +173,131 @@ public sealed class SetupService(
         secrets.Status(PatSecret),
         config.Read("AzureDevOps:TenantId"),
         config.Read("AzureDevOps:ClientId"),
-        secrets.Status(ClientSecretSecret));
+        secrets.Status(ClientSecretSecret),
+        [.. config.Children(OrganizationsSection).Order(StringComparer.OrdinalIgnoreCase).Select(Organization)]);
+
+    /// <summary>Where the organizations with their own sign-in are (each one's Auth, TenantId, ClientId, and the Pat or ClientSecret secret).</summary>
+    public const string OrganizationsSection = "AzureDevOps:Organizations";
+
+    /// <summary>
+    /// Gives an organization its own sign-in (another tenant's service principal, its own PAT, …); the default organization
+    /// signs in with the settings above, so it can't have one. A secret is needed the first time; the other auth's is removed.
+    /// </summary>
+    public async Task<Result<SaveResult>> SaveOrganizationAsync(OrganizationInput input, string by, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var connection = Validate(new AzureDevOpsInput(input.Name, string.Empty, input.Auth, input.Pat, input.TenantId, input.ClientId, input.ClientSecret), project: false);
+        if (!connection.IsSuccess)
+        {
+            return connection.Error;
+        }
+
+        var name = connection.Value!.Organization.ToLowerInvariant();
+        var c = connection.Value with { Organization = name };
+        if (string.Equals(name, OrganizationName(config.Read("AzureDevOps:Organization")), StringComparison.OrdinalIgnoreCase))
+        {
+            return DomainError.Validation($"{name} is the default organization: change its sign-in above.");
+        }
+
+        var (pat, secret) = ($"{OrganizationsSection}:{name}:Pat", $"{OrganizationsSection}:{name}:ClientSecret");
+        if (c.UsePat && string.IsNullOrWhiteSpace(input.Pat) && !secrets.Status(pat).Set)
+        {
+            return DomainError.Validation($"Enter a personal access token for {name}.");
+        }
+
+        if (c.Principal is not null && string.IsNullOrWhiteSpace(input.ClientSecret) && !secrets.Status(secret).Set)
+        {
+            return DomainError.Validation($"Enter the client secret of {name}'s app (Certificates & secrets in its app registration).");
+        }
+
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [$"{OrganizationsSection}:{name}:Auth"] = c.UsePat ? PatAuth : c.Principal is not null ? ServicePrincipalAuth : c.Entra ? EntraAuth : AzCliAuth,
+            [$"{OrganizationsSection}:{name}:TenantId"] = c.Principal?.TenantId ?? c.TenantId,
+            [$"{OrganizationsSection}:{name}:ClientId"] = c.Principal?.ClientId,
+        };
+        await config.SetAsync(values, cancellationToken).ConfigureAwait(false);
+        var changes = values.Keys.Select(k => Change(k, "config", "set", by)).ToList();
+        foreach (var (key, value, used) in new[] { (pat, input.Pat, c.UsePat), (secret, input.ClientSecret, c.Principal is not null) })
+        {
+            if (used && !string.IsNullOrWhiteSpace(value))
+            {
+                secrets.Store(key, value.Trim(), by);
+                changes.Add(Change(key, "secret", "set", by));
+            }
+            else if (!used && secrets.Remove(key))
+            {
+                changes.Add(Change(key, "secret", "removed", by));
+            }
+        }
+
+        await audit.RecordAsync(changes, cancellationToken).ConfigureAwait(false);
+        return new SaveResult(RestartRequired: true);
+    }
+
+    /// <summary>Takes an organization's own sign-in away (and its secrets): it signs in with the default settings again.</summary>
+    public async Task<Result<SaveResult>> RemoveOrganizationAsync(string name, string by, CancellationToken cancellationToken)
+    {
+        var organization = OrganizationName(name)?.ToLowerInvariant() ?? string.Empty;
+        if (!config.Children(OrganizationsSection).Contains(organization, StringComparer.OrdinalIgnoreCase))
+        {
+            return DomainError.NotFound($"The organization {name}'s own sign-in");
+        }
+
+        await config.SetAsync(new Dictionary<string, string?> { [$"{OrganizationsSection}:{organization}"] = null }, cancellationToken).ConfigureAwait(false);
+        var changes = new List<SettingsChange> { Change($"{OrganizationsSection}:{organization}", "config", "removed", by) };
+        foreach (var key in new[] { $"{OrganizationsSection}:{organization}:Pat", $"{OrganizationsSection}:{organization}:ClientSecret" })
+        {
+            if (secrets.Remove(key))
+            {
+                changes.Add(Change(key, "secret", "removed", by));
+            }
+        }
+
+        await audit.RecordAsync(changes, cancellationToken).ConfigureAwait(false);
+        return new SaveResult(RestartRequired: true);
+    }
+
+    /// <summary>Signs in to the organization with <paramref name="input"/> (an empty secret: the saved one). Nothing is saved.</summary>
+    public async Task<StepCheck> TestOrganizationAsync(OrganizationInput input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var connection = Validate(new AzureDevOpsInput(input.Name, string.Empty, input.Auth, input.Pat, input.TenantId, input.ClientId, input.ClientSecret), project: false);
+        if (!connection.IsSuccess)
+        {
+            return new StepCheck(false, connection.Error!.Message, "fill in the organization and its sign-in");
+        }
+
+        var name = connection.Value!.Organization.ToLowerInvariant();
+        var c = connection.Value with { Organization = name };
+        if (c.UsePat)
+        {
+            c = c with { Pat = Blank(input.Pat) ?? secrets.TryGet($"{OrganizationsSection}:{name}:Pat") };
+            if (c.Pat is null)
+            {
+                return new StepCheck(false, $"No personal access token given or saved for {name}.", "create one in that organization (User settings → Personal access tokens)");
+            }
+        }
+
+        if (c.Principal is { } principal)
+        {
+            if ((Blank(input.ClientSecret) ?? secrets.TryGet($"{OrganizationsSection}:{name}:ClientSecret")) is not { } secret)
+            {
+                return new StepCheck(false, $"No client secret given or saved for {name}.", "create one under Certificates & secrets in the app registration");
+            }
+
+            c = c with { Principal = principal with { ClientSecret = secret } };
+        }
+
+        return await azureDevOps.TestSignInAsync(c, cancellationToken).ConfigureAwait(false);
+    }
+
+    private OrganizationView Organization(string name)
+    {
+        var prefix = $"{OrganizationsSection}:{name}";
+        return new(name, AuthOf(config.Read($"{prefix}:Auth")) ?? AzCliAuth, config.Read($"{prefix}:TenantId"), config.Read($"{prefix}:ClientId"),
+            secrets.Status($"{prefix}:Pat"), secrets.Status($"{prefix}:ClientSecret"));
+    }
 
     public async Task<Result<SaveResult>> SaveAzureDevOpsAsync(AzureDevOpsInput input, string by, CancellationToken cancellationToken)
     {
@@ -807,17 +938,20 @@ public sealed class SetupService(
             : null;
     }
 
-    private static Result<AzureDevOpsConnection> Validate(AzureDevOpsInput input)
+    /// <summary>The organization, project (unless <paramref name="project"/> is false: an organization's own sign-in) and sign-in.</summary>
+    private static Result<AzureDevOpsConnection> Validate(AzureDevOpsInput input, bool project = true)
     {
         if (OrganizationName(input.Organization) is not { } organization)
         {
             return DomainError.Validation("Enter the organization: its name or URL (https://dev.azure.com/<name>).");
         }
 
-        if (string.IsNullOrWhiteSpace(input.Project))
+        if (project && string.IsNullOrWhiteSpace(input.Project))
         {
             return DomainError.Validation("Enter the project name.");
         }
+
+        input = input with { Project = input.Project?.Trim() ?? string.Empty };
 
         switch (AuthOf(input.Auth))
         {

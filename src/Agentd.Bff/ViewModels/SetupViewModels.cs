@@ -42,8 +42,22 @@ public sealed record FoldersStepVm(string? Worktrees, string? Repositories, stri
 
 public sealed record DatabaseStepVm(SecretStatusVm ConnectionString);
 
-/// <summary><c>Auth</c> is <c>Pat</c>, <c>AzCli</c>, <c>Entra</c> or <c>ServicePrincipal</c> (tenant and client ids; the client secret as a status only).</summary>
-public sealed record AzureDevOpsStepVm(string? Organization, string? Project, string Auth, SecretStatusVm Pat, string? TenantId, string? ClientId, SecretStatusVm ClientSecret);
+/// <summary>
+/// <c>Auth</c> is <c>Pat</c>, <c>AzCli</c>, <c>Entra</c> or <c>ServicePrincipal</c> (tenant and client ids; the client secret as a
+/// status only). <c>Organizations</c> are those with their own sign-in; the others use this one.
+/// </summary>
+public sealed record AzureDevOpsStepVm(string? Organization, string? Project, string Auth, SecretStatusVm Pat, string? TenantId, string? ClientId, SecretStatusVm ClientSecret,
+    IReadOnlyList<OrganizationVm> Organizations);
+
+/// <summary>An organization's own sign-in: <c>Auth</c> as above; the PAT and client secret as statuses only.</summary>
+public sealed record OrganizationVm(string Name, string Auth, string? TenantId, string? ClientId, SecretStatusVm Pat, SecretStatusVm ClientSecret)
+{
+    public static OrganizationVm From(Application.Setup.OrganizationView o)
+    {
+        ArgumentNullException.ThrowIfNull(o);
+        return new(o.Name, o.Auth, o.TenantId, o.ClientId, SecretStatusVm.From(o.Pat), SecretStatusVm.From(o.ClientSecret));
+    }
+}
 
 /// <summary>A step's "Test" result; <see cref="Fix"/> says what to do when it failed.</summary>
 public sealed record StepCheckVm(bool Ok, string Message, string? Fix);
