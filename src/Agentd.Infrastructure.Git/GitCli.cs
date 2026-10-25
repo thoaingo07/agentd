@@ -186,7 +186,7 @@ public sealed partial class GitCli(IOptions<GitOptions> options, IGitHttpCredent
 
         try
         {
-            return await http.GetAsync(ct).ConfigureAwait(false);
+            return await http.GetAsync(uri, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

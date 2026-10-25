@@ -30,6 +30,20 @@ secrets (`agentd daemon restart`).
 `AzureDevOps:Auth` is `Pat`, `AzCli` (`az login`), `ServicePrincipal` (an Entra app with a client secret) or `Entra`
 (the machine's own Entra sign-in without a browser: Visual Studio, Azure PowerShell, `azd`, `az`, a managed identity or
 `AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_CLIENT_SECRET`; with `Entra`, an optional `TenantId` picks the directory).
+An organization that signs in differently (another tenant's service principal, its own PAT) gets an entry under
+`AzureDevOps:Organizations:<org>`, with the same `Auth`, `TenantId`, `ClientId` and secret (`Pat` or `ClientSecret`);
+every other organization uses the settings above. Each call names its organization in the URL, so a repository's work,
+PRs, builds and git all use its organization's sign-in, and `agentd doctor` checks each entry:
+
+```jsonc
+"AzureDevOps": {
+  "Organization": "ermsystem", "Project": "Portal", "Auth": "AzCli",
+  "Organizations": {
+    "contoso": { "Auth": "ServicePrincipal", "TenantId": "<tenant B>", "ClientId": "<app B>" }   // + secret AzureDevOps:Organizations:contoso:ClientSecret
+  }
+}
+```
+
 Repository URLs can be SSH or HTTPS (`https://dev.azure.com/myorg/MyProject/_git/my-repo`); either way agentd reaches
 Azure DevOps over HTTPS with that sign-in, so no SSH key is needed (`Git:AzureDevOpsOverHttps = false` keeps SSH for SSH
 URLs).
@@ -51,6 +65,7 @@ agentd secrets list
 |---|---|
 | `AzureDevOps:Pat` | Azure DevOps with `"Auth": "Pat"` (scopes: Work Items read & write, Code read & write, Build read, Wiki read for `!chat`) |
 | `AzureDevOps:ClientSecret` | Azure DevOps with `"Auth": "ServicePrincipal"` (with `TenantId` and `ClientId` in `agentd.json`; set from Settings → Azure DevOps) |
+| `AzureDevOps:Organizations:<org>:ClientSecret` · `…:Pat` | an organization's own sign-in (above); in Key Vault `AzureDevOps--Organizations--<org>--ClientSecret` |
 | `Claude:OAuthToken` | a token from `claude setup-token`, instead of logging in on the server |
 | `Messaging:Providers:Discord:BotToken` | the Discord bot |
 | `ConnectionStrings:agentd` | the PostgreSQL connection string (it holds the password) |

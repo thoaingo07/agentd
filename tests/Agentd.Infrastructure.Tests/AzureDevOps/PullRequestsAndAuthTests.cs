@@ -12,6 +12,7 @@ namespace Agentd.Infrastructure.Tests.AzureDevOps;
 public sealed class PullRequestsAndAuthTests
 {
     private static readonly Repository s_repo = Repository.From(RemoteUrl.Parse("git@erm-azdo:v3/ermsystem/Portal/sysmin").Value!, null, "develop", "repo:sysmin", []);
+    private static readonly Uri s_remote = new("https://dev.azure.com/ermsystem/Portal/_git/sysmin");
     private const string PrPath = "/ermsystem/Portal/_apis/git/repositories/sysmin/pullrequests";
 
     [TestMethod]
@@ -70,9 +71,9 @@ public sealed class PullRequestsAndAuthTests
         using var provider = new AzCliAuthProvider(new CountingCredential());
         var pat = new PatAuthProvider(Options.Create(new AzureDevOpsOptions { Pat = "secret-pat" }));
 
-        var bearer = (await new AdoGitCredentials(provider).GetAsync(default)).Single();
-        var basic = (await new AdoGitCredentials(pat).GetAsync(default)).Single();
-        var again = (await new AdoGitCredentials(provider).GetAsync(default)).Single();
+        var bearer = (await new AdoGitCredentials(provider).GetAsync(s_remote, default)).Single();
+        var basic = (await new AdoGitCredentials(pat).GetAsync(s_remote, default)).Single();
+        var again = (await new AdoGitCredentials(provider).GetAsync(s_remote, default)).Single();
 
         Assert.AreEqual(("https://dev.azure.com/", "Authorization: Bearer token-1"), (bearer.UrlPrefix, bearer.Header));
         Assert.AreEqual("Authorization: Basic " + Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes(":secret-pat")), basic.Header);

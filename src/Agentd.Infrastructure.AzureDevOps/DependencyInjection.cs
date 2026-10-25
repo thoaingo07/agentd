@@ -18,13 +18,14 @@ public static class DependencyInjection
         services.AddKeyedSingleton<IAdoAuthProvider>(OwnAuth, (sp, _) =>
         {
             var options = sp.GetRequiredService<IOptions<AzureDevOpsOptions>>();
-            return options.Value.Auth switch
+            IAdoAuthProvider fallback = options.Value.Auth switch
             {
                 AzureDevOpsAuth.Pat => new PatAuthProvider(options),
                 AzureDevOpsAuth.ServicePrincipal => AzCliAuthProvider.ForServicePrincipal(options.Value.TenantId, options.Value.ClientId, options.Value.ClientSecret),
                 AzureDevOpsAuth.Entra => AzCliAuthProvider.ForEntra(options.Value.TenantId),
                 _ => new AzCliAuthProvider(),
             };
+            return new OrganizationAuthProvider(fallback, options);   // an organization with its own sign-in uses that
         });
         services.AddSingleton<IAdoAuthProvider>(sp =>
         {
