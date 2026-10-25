@@ -185,6 +185,30 @@ public sealed class ReviewSessionRecheckerTests
     }
 
     [TestMethod]
+    public async Task A_reply_on_the_main_message_is_answered_in_its_thread_even_once_everything_is_resolved()
+    {
+        var id = await ReviewerSentAsync();
+        _posts.Rows[id] = _posts.Rows[id] with { Posted = _posts.Rows[id].Posted with { Findings = [.. _posts.Rows[id].Posted.Findings.Select(f => f with { Status = ReviewFindings.Fixed })] } };
+        var main = _posts.Rows[id].Posted.MainThread!.Value;
+        _t.PullRequests.Comments.Add(new PullRequestComment(main, 2, "Dev One", "Is the retry loop safe?", null, null, "fixed", DateTimeOffset.UtcNow.AddMinutes(1)));
+        _agent.Replies.Enqueue("""
+            ```review-recheck
+            {"findings":[],"answer":"Yes: it stops after three tries."}
+            ```
+            """);
+
+        await RecheckAsync();
+
+        StringAssert.Contains(_agent.Turns.Single().Prompt, "Replies on your main review message:\n   reply from Dev One: Is the retry loop safe?");
+        StringAssert.Contains(_agent.Turns.Single().Prompt, "under \"answer\"");
+        Assert.AreEqual((main, "Yes: it stops after three tries."), (_t.PullRequests.Replies.Single().Thread, _t.PullRequests.Replies.Single().Text));
+        Assert.AreEqual(s_asReviewer, _t.PullRequests.RepliesAs.Single(), "as the reviewer account");
+
+        await RecheckAsync();
+        Assert.HasCount(1, _agent.Turns, "answered once");
+    }
+
+    [TestMethod]
     public async Task A_completed_pr_gets_the_reviewer_accounts_closing_summary_and_an_abandoned_one_doesnt()
     {
         var id = await ReviewerSentAsync();

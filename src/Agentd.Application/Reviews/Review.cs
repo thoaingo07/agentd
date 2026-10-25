@@ -60,7 +60,8 @@ public sealed record RecheckItem(
 /// <summary>A re-check of posted findings against the PR's new head, plus problems the new commits introduce.</summary>
 public sealed record Recheck(
     [property: JsonPropertyName("findings")] IReadOnlyList<RecheckItem> Findings,
-    [property: JsonPropertyName("new")] IReadOnlyList<ReviewFinding>? New);
+    [property: JsonPropertyName("new")] IReadOnlyList<ReviewFinding>? New,
+    [property: JsonPropertyName("answer")] string? Answer = null);
 
 /// <summary>
 /// One finding: its <paramref name="Area"/>, <paramref name="Severity"/> and <paramref name="Confidence"/> (<see cref="ReviewRubric"/>),
