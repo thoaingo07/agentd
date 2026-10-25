@@ -110,7 +110,17 @@ public interface IWorktreeManager
 
     /// <summary>What changes from <paramref name="baseCommit"/> to <paramref name="headCommit"/> in the managed clone; over <paramref name="maxBytes"/>, only the file list.</summary>
     Task<BranchDiff> DiffCommitsAsync(Repository repository, string baseCommit, string headCommit, int maxBytes, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The text of <paramref name="path"/> (relative to the repository root) at <paramref name="reference"/> in the managed clone (a
+    /// remote branch like <c>develop</c>, or a commit), its first <paramref name="maxBytes"/> bytes when it's longer. Null when the
+    /// file or the reference doesn't exist.
+    /// </summary>
+    Task<FileText?> ReadFileAsync(Repository repository, string reference, string path, int maxBytes, CancellationToken cancellationToken);
 }
+
+/// <summary>A file's text, or its start when it was longer than asked (<see cref="Truncated"/>).</summary>
+public sealed record FileText(string Text, bool Truncated);
 
 /// <summary>The name and email on a commit.</summary>
 public sealed record CommitAuthor(string Name, string Email);

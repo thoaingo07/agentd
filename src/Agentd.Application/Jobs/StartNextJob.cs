@@ -1,4 +1,5 @@
 using Agentd.Application.Abstractions;
+using Agentd.Application.Conventions;
 using Agentd.Application.Messaging;
 using Agentd.Application.Ports;
 using Agentd.Domain.Common;
@@ -60,7 +61,8 @@ public sealed class StartNextJobHandler(
                 item = await workItems.GetAsync(job.WorkItemId.Value, cancellationToken).ConfigureAwait(false)
                     ?? throw new InvalidOperationException($"Work item {job.WorkItemId} no longer exists.");
                 prompt = TaskPromptBuilder.Build(item, branch, repository.BaseBranch,
-                    options.Value.RequirePlanApproval && !item.Tags.Contains(options.Value.AutoTag, StringComparer.OrdinalIgnoreCase));
+                    options.Value.RequirePlanApproval && !item.Tags.Contains(options.Value.AutoTag, StringComparer.OrdinalIgnoreCase),
+                    await new RepositoryConventions(worktrees).ReadAsync(repository, repository.BaseBranch, cancellationToken).ConfigureAwait(false));
             }
 
             // Plan approval (on by default): the first turns are read-only until the developer approves.

@@ -311,6 +311,7 @@ public sealed class ReviewServiceTests
         await h.Store.AddMessageAsync(id, "in", "tngo", "!review 3944 check the helm probes --focus security", default);
         await h.Store.AddMessageAsync(id, "in", "tngo", "still running?", default);
         h.Agent.Replies.Enqueue(Findings);
+        h.Worktrees.FileTexts["AGENTS.md"] = "Probes must use /healthz.";
 
         await h.Service.ResumeAsync(default);
         await h.WaitForSentAsync(2);
@@ -321,6 +322,8 @@ public sealed class ReviewServiceTests
         StringAssert.Contains(turn.Prompt, "Review pull request !3944");
         StringAssert.Contains(turn.Prompt, "Instructions from tngo: check the helm probes");
         StringAssert.Contains(turn.Prompt, "Focus on: security");
+        StringAssert.Contains(turn.Prompt, "<repository-rules>\nProbes must use /healthz.\n</repository-rules>");
+        Assert.AreEqual("AGENTS.md", h.Worktrees.Reads.Single().Path);
         StringAssert.Contains(h.Chat.SentText[0], "agentd restarted while I was reviewing");
         Assert.AreEqual(ReviewStatus.Reviewed, h.Store.Rows[id].Status);
         Assert.AreEqual("abc1234", h.Store.Rows[id].HeadCommit, "the PR's head now");

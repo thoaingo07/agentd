@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Agentd.Application.Conventions;
 using Agentd.Application.Ports;
 using Agentd.Domain.Jobs;
 using Agentd.Domain.Jobs.ValueObjects;
@@ -40,7 +41,8 @@ public static class TaskPromptBuilder
         return "The developer replied:\n\n" + string.Join("\n", messages.Select(m => "- " + m)) + "\n\n" + next;
     }
 
-    public static string Build(WorkItemDetails item, BranchName branch, string baseBranch, bool planApproval = false)
+    /// <summary>The first turn's prompt: the work item, the repository's own rules (AGENTS.md) when it has them, then agentd's "How to work".</summary>
+    public static string Build(WorkItemDetails item, BranchName branch, string baseBranch, bool planApproval = false, RepositoryRules? rules = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         var sb = new StringBuilder();
@@ -57,6 +59,12 @@ public static class TaskPromptBuilder
                 sb.AppendLine(CultureInfo.InvariantCulture, $"- **{c.Author}** ({c.CreatedAt:yyyy-MM-dd}): {c.Text.Trim()}");
             }
 
+            sb.AppendLine();
+        }
+
+        if (rules is not null)
+        {
+            sb.AppendLine(RepositoryConventions.ForWork(rules).Trim());
             sb.AppendLine();
         }
 

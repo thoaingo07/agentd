@@ -218,6 +218,41 @@ public sealed partial class GitWorktreeManager(GitCli git, IOptions<GitOptions> 
         return DiffRangeAsync(ClonePathFor(repository), [baseCommit, headCommit], baseCommit, headCommit, maxBytes, cancellationToken);
     }
 
+    public async Task<FileText?> ReadFileAsync(Repository repository, string reference, string path, int maxBytes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var commit = await ResolveCommitAsync(repository, reference, cancellationToken).ConfigureAwait(false);
+        if (commit is null || path.StartsWith('/') || path.Split('/').Contains(".."))
+        {
+            return null;
+        }
+
+        var clone = ClonePathFor(repository);
+        var size = await git.RunAsync(clone, ["cat-file", "-s", $"{commit}:{path}"], cancellationToken, throwOnError: false).ConfigureAwait(false);
+        if (size.ExitCode != 0 || !long.TryParse(size.StandardOutput, out var bytes))
+        {
+            return null;
+        }
+
+        var text = (await git.RunAsync(clone, ["cat-file", "blob", $"{commit}:{path}"], cancellationToken).ConfigureAwait(false)).StandardOutput;
+        if (bytes <= maxBytes)
+        {
+            return new FileText(text, Truncated: false);
+        }
+
+        // Cut at a line break inside the limit, so the text ends on a whole line.
+        var cut = Math.Min(text.Length, maxBytes);
+        while (cut > 0 && System.Text.Encoding.UTF8.GetByteCount(text.AsSpan(0, cut)) > maxBytes)
+        {
+            cut -= 256;
+        }
+
+        var start = text[..Math.Max(cut, 0)];
+        var line = start.LastIndexOf('\n');
+        return new FileText(line > 0 ? start[..line] : start, Truncated: true);
+    }
+
     /// <summary>The file list, then the diff text unless it's over <paramref name="maxBytes"/> (estimated first, then measured).</summary>
     private async Task<BranchDiff> DiffRangeAsync(string cwd, string[] range, string baseLabel, string headLabel, int maxBytes, CancellationToken cancellationToken)
     {

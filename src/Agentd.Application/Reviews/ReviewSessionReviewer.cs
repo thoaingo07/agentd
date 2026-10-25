@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using Agentd.Application.Artifacts;
+using Agentd.Application.Conventions;
 using Agentd.Application.Ideas;
 using Agentd.Application.Ports;
 using Agentd.Domain.Jobs.ValueObjects;
@@ -85,7 +86,8 @@ public sealed partial class ReviewSessionReviewer(
 
             var worktree = await worktrees.CheckoutCommitAsync(repo, $"review-session-{id}", head, cancellationToken).ConfigureAwait(false);
             await store.PinAsync(id, baseCommit, head, worktree, cancellationToken).ConfigureAwait(false);
-            var context = await WorkItemContextAsync(session, repo, cancellationToken).ConfigureAwait(false);
+            var context = await WorkItemContextAsync(session, repo, cancellationToken).ConfigureAwait(false)
+                + RepositoryConventions.ForReview(await new RepositoryConventions(worktrees).ReadAsync(repo, baseCommit, cancellationToken).ConfigureAwait(false));
             var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, id, new BrainstormTurn(id, worktree, Guid.NewGuid(), false, Prompt(session, repo.Name.Value, context), session.Model, session.Effort, ThreadTurnKind.ReviewSession),
                 cancellationToken).ConfigureAwait(false);
             if (reply.UsageLimitedUntil is { } until)

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using Agentd.Application.Artifacts;
 using Agentd.Application.AzureDevOps;
+using Agentd.Application.Conventions;
 using Agentd.Application.Ideas;
 using Agentd.Application.Ports;
 using Agentd.Domain.Jobs.ValueObjects;
@@ -79,7 +80,8 @@ public sealed partial class ReviewSessionFixer(
             path = await worktrees.CheckoutCommitAsync(repo, $"review-fix-{id}", head, ct).ConfigureAwait(false);
             var comments = await store.ListCommentsAsync(id, ct).ConfigureAwait(false);
             var feedback = ReviewFeedback.Render($"{session.BaseRef}", session.Summary, session.Findings, comments);
-            var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, id, new BrainstormTurn(id, path, Guid.NewGuid(), false, Prompt(branch, feedback), session.Model, session.Effort, ThreadTurnKind.ReviewFix), ct)
+            var rules = await new RepositoryConventions(worktrees).ReadAsync(repo, session.BaseCommit ?? session.BaseRef ?? repo.BaseBranch, ct).ConfigureAwait(false);
+            var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, id, new BrainstormTurn(id, path, Guid.NewGuid(), false, Prompt(branch, feedback) + RepositoryConventions.ForWork(rules), session.Model, session.Effort, ThreadTurnKind.ReviewFix), ct)
                 .ConfigureAwait(false);
             if (reply.UsageLimitedUntil is { } until || reply.Text is null)
             {

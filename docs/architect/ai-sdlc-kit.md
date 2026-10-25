@@ -192,6 +192,31 @@ For each phase, the phase prompt is assembled from these parts, in order:
 6. for **review**, additionally the selected `reviewers/*.md` (`workflow.review.reviewers`). Reviewers
    are shared with PR Reviewer; see [pr-reviewer-and-monitor.md](pr-reviewer-and-monitor.md).
 
+### 3.1 The repository's rules today (built 2026-10-24, before the kit)
+
+The kit isn't built yet; the repository's own rules already reach every agent turn that works on or
+reviews its code (`Application/Conventions/RepositoryConventions.cs`):
+
+- **What:** the root `AGENTS.md`, or `CLAUDE.md` when there's none (a `CLAUDE.md` that only imports,
+  like `@AGENTS.md`, has no rules of its own). Up to 24 KB; a longer file is cut at a whole line and the
+  agent is told to read the rest. Other `AGENTS.md` files in subfolders are listed by path (at most 30),
+  and the agent reads the closest one to each file it touches.
+- **From where:** the target branch, never the change (a job: `origin/<baseBranch>`; a review session: its
+  pinned base commit; a chat `!review`: the PR's target branch), so a change can't rewrite the rules it's
+  held to.
+- **How:** agentd puts the text in the prompt itself, the same for every runner and model, instead of
+  counting on a CLI to find the file (Claude Code loads `CLAUDE.md`, others load `AGENTS.md` or nothing).
+  The prompt log shows exactly what the agent was told. A Claude turn may see `CLAUDE.md` twice (its own
+  load and the prompt); that's accepted.
+- **Where:**
+  - a job's first turn, between the work item and "How to work": follow them in everything it changes;
+    agentd's workflow wins where they disagree;
+  - a review (review session or chat `!review`): check the change against them; breaking a stated
+    requirement (must, never, always, only) is a finding (`breaks`); preferences aren't;
+  - Fix it on a review page: follow them.
+
+When the kit lands, step 4 above takes these files from the same reader.
+
 **Layering** (lowest → highest):
 
 | Layer | Source |

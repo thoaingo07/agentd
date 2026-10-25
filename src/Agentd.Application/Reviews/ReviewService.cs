@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Agentd.Application.Artifacts;
+using Agentd.Application.Conventions;
 using Agentd.Application.Ideas;
 using Agentd.Application.Inbox;
 using Agentd.Application.Messaging;
@@ -121,7 +122,8 @@ public sealed partial class ReviewService(
             + (page ? ReviewSessionReviewer.GuideAsk + " The guide goes to the review's page, not this thread." : string.Empty)
             + (string.IsNullOrWhiteSpace(details.Description) ? string.Empty : $"\n\nPR description:\n{Clip(details.Description, 3000)}")
             + await WorkItemContextAsync(details, ct).ConfigureAwait(false)
-            + await OpenThreadsContextAsync(repo, details.Id, ct).ConfigureAwait(false);
+            + await OpenThreadsContextAsync(repo, details.Id, ct).ConfigureAwait(false)
+            + RepositoryConventions.ForReview(await new RepositoryConventions(worktrees).ReadAsync(repo, details.TargetBranch, ct).ConfigureAwait(false));
 
     /// <summary>
     /// Starts again the reviews a restart interrupted before their findings (still Reviewing, nothing running here),

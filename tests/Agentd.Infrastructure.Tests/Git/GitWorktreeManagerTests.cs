@@ -47,6 +47,30 @@ public sealed class GitWorktreeManagerTests
     }
 
     [TestMethod]
+    public async Task A_file_is_read_at_a_branch_or_commit_and_cut_at_a_whole_line_when_too_long()
+    {
+        using var box = new GitSandbox();
+        var seed = Path.Combine(box.Root, "seed2");
+        GitSandbox.Run(box.Root, "clone", box.RemotePath, seed);
+        File.WriteAllText(Path.Combine(seed, "AGENTS.md"), "line one\nline two\nline three\n");
+        GitSandbox.Run(seed, "add", ".");
+        GitSandbox.Run(seed, "-c", "user.name=c", "-c", "user.email=c@x", "commit", "-m", "rules");
+        GitSandbox.Run(seed, "push", "origin", "develop");
+        await box.Manager.EnsureCloneAsync(box.Repository, default);
+        var commit = GitSandbox.Run(seed, "rev-parse", "HEAD");
+
+        var whole = await box.Manager.ReadFileAsync(box.Repository, "develop", "AGENTS.md", 1024, default);
+        var cut = await box.Manager.ReadFileAsync(box.Repository, commit, "AGENTS.md", 14, default);
+        var before = await box.Manager.ReadFileAsync(box.Repository, commit + "~1", "AGENTS.md", 1024, default);
+        var outside = await box.Manager.ReadFileAsync(box.Repository, "develop", "../AGENTS.md", 1024, default);
+
+        Assert.AreEqual(("line one\nline two\nline three", false), (whole!.Text, whole.Truncated));
+        Assert.AreEqual(("line one", true), (cut!.Text, cut.Truncated));
+        Assert.IsNull(before, "the file didn't exist yet");
+        Assert.IsNull(outside);
+    }
+
+    [TestMethod]
     public async Task Recreating_keeps_the_path_and_moves_to_a_new_branch_from_the_latest_base()
     {
         using var box = new GitSandbox();
