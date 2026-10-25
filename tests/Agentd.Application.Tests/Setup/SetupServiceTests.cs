@@ -585,6 +585,7 @@ public sealed class SetupServiceTests
     [DataRow("contoso", "Pat", null, "personal access token")]
     [DataRow("contoso", "ServicePrincipal", null, "client secret")]
     [DataRow("not an org", "AzCli", null, "organization")]
+    [DataRow("contoso", "Default", null, "Add a project of contoso to poll")]
     public async Task An_organization_sign_in_that_cant_work_is_refused(string name, string auth, string? secret, string expected)
     {
         _config.Values["AzureDevOps:Organization"] = "MyOrg";
@@ -594,6 +595,40 @@ public sealed class SetupServiceTests
         Assert.AreEqual("validation", result.Error?.Code);
         StringAssert.Contains(result.Error!.Message, expected);
         Assert.IsFalse(_config.Values.Keys.Any(k => k.StartsWith(SetupService.OrganizationsSection, StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task An_organizations_projects_replace_the_old_list_and_the_default_organization_can_add_projects()
+    {
+        _config.Values["AzureDevOps:Organization"] = "MyOrg";
+        await Service().SaveOrganizationAsync(s_contoso with { Projects = ["Shop", "Ops", "Legacy"] }, "admin", CancellationToken.None);
+
+        var changed = await Service().SaveOrganizationAsync(s_contoso with { ClientSecret = null, Projects = [" Shop ", "shop", "Web"] }, "admin", CancellationToken.None);
+        var more = await Service().SaveOrganizationAsync(new OrganizationInput("myorg", SetupService.DefaultAuth, null, null, null, null, ["Tools"]), "admin", CancellationToken.None);
+        var bad = await Service().SaveOrganizationAsync(s_contoso with { Projects = ["a/b"] }, "admin", CancellationToken.None);
+
+        Assert.IsTrue(changed.IsSuccess && more.IsSuccess, changed.Error?.Message ?? more.Error?.Message);
+        var listed = Service().GetAzureDevOps().Organizations!;
+        CollectionAssert.AreEqual(new[] { "Shop", "Web" }, listed.Single(o => o.Name == "contoso").Projects!.ToList(), "trimmed, without duplicates, and Legacy gone");
+        var mine = listed.Single(o => o.Name == "myorg");
+        Assert.AreEqual((SetupService.DefaultAuth, null), (mine.Auth, mine.ClientId), "the default sign-in, just more projects");
+        Assert.IsNull(_config.Values.GetValueOrDefault("AzureDevOps:Organizations:myorg:Auth"));
+        Assert.AreEqual("validation", bad.Error?.Code);
+    }
+
+    [TestMethod]
+    public async Task Testing_an_organizations_projects_runs_the_query_in_each_with_the_default_sign_in()
+    {
+        _config.Values["AzureDevOps:Organization"] = "myorg";
+        _config.Values["AzureDevOps:Project"] = "Portal";
+        _config.Values["AzureDevOps:Auth"] = "Pat";
+        _secrets.Values[SetupService.PatSecret] = Pat;
+
+        var check = await Service().TestOrganizationAsync(new OrganizationInput("myorg", SetupService.DefaultAuth, null, null, null, null, ["Tools", "Ops"]), CancellationToken.None);
+
+        Assert.IsTrue(check.Ok, check.Message);
+        CollectionAssert.AreEqual(new[] { "myorg/Tools", "myorg/Ops" }, _azureDevOps.Tested.Select(c => $"{c.Organization}/{c.Project}").ToList());
+        Assert.IsTrue(_azureDevOps.Tested.All(c => c is { UsePat: true, Pat: Pat }), "the saved default PAT");
     }
 
     [TestMethod]

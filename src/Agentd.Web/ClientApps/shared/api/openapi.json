@@ -7713,7 +7713,7 @@
               "null",
               "string"
             ],
-            "description": "\u0060Pat\u0060, \u0060AzCli\u0060, \u0060Entra\u0060 or \u0060ServicePrincipal\u0060."
+            "description": "\u0060Pat\u0060, \u0060AzCli\u0060, \u0060Entra\u0060, \u0060ServicePrincipal\u0060, or \u0060Default\u0060 (the sign-in above; then it needs projects)."
           },
           "tenantId": {
             "type": [
@@ -7742,9 +7742,19 @@
               "string"
             ],
             "description": "A new client secret; empty keeps the stored one."
+          },
+          "projects": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Its projects whose tagged work items agentd picks up (none: it only signs in, for its repositories\u0027 PRs)."
           }
         },
-        "description": "An organization\u0027s own sign-in. An empty \u0060Pat\u0060 or \u0060ClientSecret\u0060 keeps the saved one."
+        "description": "An organization\u0027s own settings. An empty \u0060Pat\u0060 or \u0060ClientSecret\u0060 keeps the saved one."
       },
       "OrganizationVm": {
         "required": [
@@ -7753,7 +7763,8 @@
           "tenantId",
           "clientId",
           "pat",
-          "clientSecret"
+          "clientSecret",
+          "projects"
         ],
         "type": "object",
         "properties": {
@@ -7780,9 +7791,15 @@
           },
           "clientSecret": {
             "$ref": "#/components/schemas/SecretStatusVm"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
-        "description": "An organization\u0027s own sign-in: \u0060Auth\u0060 as above; the PAT and client secret as statuses only."
+        "description": "An organization\u0027s own settings: \u0060Auth\u0060 as above or \u0060Default\u0060 (the sign-in above); the PAT and client secret as\nstatuses only; the projects agentd polls there."
       },
       "PermissionAnswerRequest": {
         "required": [

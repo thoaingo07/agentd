@@ -2331,11 +2331,11 @@ export interface components {
             /** Format: date-time */
             fetchedAt: string;
         };
-        /** @description An organization's own sign-in. An empty `Pat` or `ClientSecret` keeps the saved one. */
+        /** @description An organization's own settings. An empty `Pat` or `ClientSecret` keeps the saved one. */
         OrganizationRequest: {
             /** @description The organization's name or URL. */
             name: null | string;
-            /** @description `Pat`, `AzCli`, `Entra` or `ServicePrincipal`. */
+            /** @description `Pat`, `AzCli`, `Entra`, `ServicePrincipal`, or `Default` (the sign-in above; then it needs projects). */
             auth: null | string;
             /** @description The service principal's (or Entra sign-in's) directory. */
             tenantId: null | string;
@@ -2345,8 +2345,13 @@ export interface components {
             pat: null | string;
             /** @description A new client secret; empty keeps the stored one. */
             clientSecret: null | string;
+            /** @description Its projects whose tagged work items agentd picks up (none: it only signs in, for its repositories' PRs). */
+            projects?: null | string[];
         };
-        /** @description An organization's own sign-in: `Auth` as above; the PAT and client secret as statuses only. */
+        /**
+         * @description An organization's own settings: `Auth` as above or `Default` (the sign-in above); the PAT and client secret as
+         *     statuses only; the projects agentd polls there.
+         */
         OrganizationVm: {
             name: string;
             auth: string;
@@ -2354,6 +2359,7 @@ export interface components {
             clientId: null | string;
             pat: components["schemas"]["SecretStatusVm"];
             clientSecret: components["schemas"]["SecretStatusVm"];
+            projects: string[];
         };
         PermissionAnswerRequest: {
             choice: string;

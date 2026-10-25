@@ -219,20 +219,22 @@ describe('steps', () => {
     await tenant!.setValue('33333333-3333-3333-3333-333333333333')
     await client!.setValue('44444444-4444-4444-4444-444444444444')
     await form.get('input[type="password"]').setValue('contoso-SECRET')
+    await form.get('input[placeholder="Shop, Ops"]').setValue(' Shop, , Ops ')
     await form.findAll('button').find((b) => b.text() === 'Test')!.trigger('click')
     await flushPromises()
     expect(step.text()).toContain('Signed in to contoso as agentd-contoso.')
     routes['GET /api/setup/azure-devops'] = json({ organization: 'myorg', project: 'Portal', auth: 'Pat', pat: set, tenantId: null, clientId: null, clientSecret: unset,
-      organizations: [{ name: 'contoso', auth: 'ServicePrincipal', tenantId: '33333333-3333-3333-3333-333333333333', clientId: '44444444-4444-4444-4444-444444444444', pat: unset, clientSecret: set }] })
+      organizations: [{ name: 'contoso', auth: 'ServicePrincipal', tenantId: '33333333-3333-3333-3333-333333333333', clientId: '44444444-4444-4444-4444-444444444444', pat: unset, clientSecret: set, projects: ['Shop', 'Ops'] }] })
     await form.trigger('submit')
     await flushPromises()
 
-    const sent = { name: 'contoso', auth: 'ServicePrincipal', pat: null, clientSecret: 'contoso-SECRET', tenantId: '33333333-3333-3333-3333-333333333333', clientId: '44444444-4444-4444-4444-444444444444' }
+    const sent = { name: 'contoso', auth: 'ServicePrincipal', pat: null, clientSecret: 'contoso-SECRET', tenantId: '33333333-3333-3333-3333-333333333333', clientId: '44444444-4444-4444-4444-444444444444', projects: ['Shop', 'Ops'] }
     expect(calls.find((c) => c.method === 'POST' && c.path === '/api/setup/azure-devops/organizations/test')?.body).toEqual(sent)
     expect(calls.find((c) => c.method === 'PUT' && c.path === '/api/setup/azure-devops/organizations')?.body).toEqual(sent)
     expect(step.find('form').exists()).toBe(false)
     expect(step.text()).toContain('contoso')
     expect(step.text()).toContain('ready')
+    expect(step.text()).toContain('polls Shop, Ops')
     expect(JSON.stringify(useSetupStore().$state)).not.toContain('SECRET')
 
     await step.findAll('button').find((b) => b.text() === 'Remove')!.trigger('click')
