@@ -6,8 +6,8 @@ import OnPullRequest from '../ClientApps/shared/review/OnPullRequest.vue'
 const posted = (over: Record<string, unknown> = {}) => ({
   pullRequestId: 3944, head: 'h2aaaaaa', done: false,
   findings: [
-    { severity: 'breaks', title: 'Unbounded read', file: 'src/Sync.cs', line: 41, status: 'fixed' },
-    { severity: 'breaks', title: 'No rollback', file: null, line: null, status: 'open' },
+    { severity: 'breaks', title: 'Unbounded read', file: 'src/Sync.cs', line: 41, status: 'fixed', area: null },
+    { severity: 'breaks', title: 'No rollback', file: null, line: null, status: 'open', area: null },
   ],
   rechecks: [
     { at: '2026-10-14T10:00:00Z', head: 'h2aaaaaa', fixed: 1, open: 1, closed: 0, added: 1, problem: null },
@@ -32,7 +32,7 @@ describe('On the PR', () => {
   })
 
   it('says when everything is resolved, or the PR closed', () => {
-    const resolved = posted({ findings: [{ severity: 'breaks', title: 'Unbounded read', file: null, line: null, status: 'fixed' }], rechecks: [] })
+    const resolved = posted({ findings: [{ severity: 'breaks', title: 'Unbounded read', file: null, line: null, status: 'fixed', area: null }], rechecks: [] })
     expect(mount(OnPullRequest, { props: { posted: resolved } }).text()).toContain('Everything is resolved.')
     expect(mount(OnPullRequest, { props: { posted: posted({ done: true }) } }).text()).toContain('The PR is closed: no more re-checks.')
   })

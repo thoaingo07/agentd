@@ -2311,6 +2311,7 @@ export interface components {
             /** Format: int32 */
             line: null | number;
             status: string;
+            area: null | string;
         };
         /**
          * @description A Send to a PR as it stands: each posted finding's status (`open`, `fixed`, `closed`) and the re-checks after
@@ -2527,6 +2528,9 @@ export interface components {
             suggestion: null | string;
             decision: string;
             edited: null | string;
+            area: null | string;
+            confidence: null | string;
+            rule: null | string;
         };
         /**
          * @description A guided review (docs/architect/review-sessions.md §2a): the change explained in reading order. Chapters go by importance

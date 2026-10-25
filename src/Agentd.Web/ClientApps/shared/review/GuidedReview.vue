@@ -8,6 +8,7 @@ import { fileName } from '../utils/paths'
 import ReviewFileTree, { type FileMarks } from './ReviewFileTree.vue'
 import PaneResizer from '../components/PaneResizer.vue'
 import { usePaneWidth } from '../utils/paneWidth'
+import { isBlocker } from './severity'
 
 // The guided review (docs/architect/review-sessions.md §2a): the reviewer's guide to the change, one chapter at a time.
 // Step 0 is the overview; a chapter is two panes, like Plannotator's guided review: its story and file cards on the left,
@@ -79,7 +80,7 @@ const chapterFiles = computed<DiffFile[]>(() => (chapter.value?.files ?? []).map
 const noneViewed: ReadonlySet<string> = new Set()
 const marks = (path: string): FileMarks => {
   const found = props.findings.filter((f) => f.file === path)
-  return { severity: found.some((f) => f.severity === 'breaks') ? 'breaks' : found.length ? 'performance' : null, findings: found.length, comments: 0 }
+  return { severity: found.some((f) => isBlocker(f.severity)) ? 'breaks' : found.length ? 'performance' : null, findings: found.length, comments: 0 }
 }
 const pad = (n: number) => String(n).padStart(2, '0')
 /** The whole folder of a path, with its slash ("src/export/"), for the path above the diff. */

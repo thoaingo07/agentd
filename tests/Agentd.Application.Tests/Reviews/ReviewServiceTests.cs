@@ -323,7 +323,8 @@ public sealed class ReviewServiceTests
         StringAssert.Contains(turn.Prompt, "Instructions from tngo: check the helm probes");
         StringAssert.Contains(turn.Prompt, "Focus on: security");
         StringAssert.Contains(turn.Prompt, "<repository-rules>\nProbes must use /healthz.\n</repository-rules>");
-        Assert.AreEqual("AGENTS.md", h.Worktrees.Reads.Single().Path);
+        Assert.AreEqual("AGENTS.md", h.Worktrees.Reads[0].Path);
+        Assert.IsTrue(h.Worktrees.Reads.All(r => r.Reference == "develop"), "the rules and review rules of the target branch");
         StringAssert.Contains(h.Chat.SentText[0], "agentd restarted while I was reviewing");
         Assert.AreEqual(ReviewStatus.Reviewed, h.Store.Rows[id].Status);
         Assert.AreEqual("abc1234", h.Store.Rows[id].HeadCommit, "the PR's head now");

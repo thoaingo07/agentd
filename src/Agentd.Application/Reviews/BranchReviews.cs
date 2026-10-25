@@ -92,11 +92,11 @@ public sealed class BranchReviews(ReviewSessionService sessions, IRepositoryRegi
             return;
         }
 
-        var breaks = s.Findings.Count(f => f.Severity == ReviewFindings.Breaks);
+        var breaks = s.Findings.Count(f => ReviewFindings.IsBlocker(f.Severity));
         var text = s.Status == ReviewSessionStatus.Failed
             ? $"⚠️ The review of `{s.HeadRef}` failed: {s.Error} {Page(s.Id)}"
             : string.Create(CultureInfo.InvariantCulture,
-                $"📝 The review of `{s.HeadRef}` → `{s.BaseRef}` is ready: 🔴 {breaks} 🟠 {s.Findings.Count - breaks}. {s.Summary} Keep, edit or drop them, comment and ask on the page: {Page(s.Id)}");
+                $"📝 The review of `{s.HeadRef}` → `{s.BaseRef}` is ready: 🔴 {breaks} blocker(s), {s.Findings.Count - breaks} other(s). {s.Summary} Keep, edit or drop them, comment and ask on the page: {Page(s.Id)}");
         var provider = providers.Resolve(where.Provider);
         foreach (var part in MessageChunker.Prepare(new OutboundMessage(MessageKind.Info, text), provider.Capabilities))
         {

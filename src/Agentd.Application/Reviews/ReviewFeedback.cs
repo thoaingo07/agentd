@@ -11,9 +11,7 @@ public static class ReviewFeedback
 {
     /// <summary>The findings that go out: dropped ones stay home; an edited one carries the person's words.</summary>
     public static IReadOnlyList<ReviewFinding> Kept(IEnumerable<SessionFinding> findings) =>
-        [.. findings.Where(f => f.Decision != FindingDecisions.Dropped).Select(f => f.Decision == FindingDecisions.Edited && !string.IsNullOrWhiteSpace(f.Edited)
-            ? new ReviewFinding(f.Severity, f.File, f.Line, f.Title, f.Edited.Trim(), null)
-            : new ReviewFinding(f.Severity, f.File, f.Line, f.Title, f.Detail, f.Suggestion))];
+        [.. findings.Where(f => f.Decision != FindingDecisions.Dropped).Select(f => f.ToFinding())];
 
     public static string Render(string comparedWith, string? summary, IEnumerable<SessionFinding> findings, IEnumerable<ReviewComment> comments)
     {
@@ -30,7 +28,7 @@ public static class ReviewFeedback
         var n = 0;
         foreach (var f in kept)
         {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{++n}. {(f.Severity == ReviewFindings.Breaks ? "🔴" : "🟠")} **{f.Title}**{At(f.File, f.Line, " · ")}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{++n}. {ReviewFindings.Icon(f.Severity)} **{f.Title}**{(f.Area is null ? string.Empty : $" · {f.Area}")}{At(f.File, f.Line, " · ")}");
             if (!string.IsNullOrWhiteSpace(f.Detail))
             {
                 sb.AppendLine(CultureInfo.InvariantCulture, $"   {f.Detail.Trim().ReplaceLineEndings(" ")}");
@@ -39,6 +37,11 @@ public static class ReviewFeedback
             if (!string.IsNullOrWhiteSpace(f.Suggestion))
             {
                 sb.AppendLine(CultureInfo.InvariantCulture, $"   Fix: {f.Suggestion.Trim().ReplaceLineEndings(" ")}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(f.Rule))
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture, $"   Rule: {f.Rule.Trim().ReplaceLineEndings(" ")}");
             }
         }
 

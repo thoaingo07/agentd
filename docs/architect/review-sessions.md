@@ -90,7 +90,7 @@ Diff · Findings), and the inline cards in the diff.
   The width is kept per browser (`agentd.pane.review-tree`, `agentd.pane.guide-chapter`).
 - **File tree** (All files, added 2026-10-14, like Plannotator's): the changed files as a tree on the left, folders
   first, a chain of single-child folders merged into one row, each folder with its summed +/- counts. A file row has its
-  change letter (A/M/D/R), +/- counts, a badge for its findings (red when one breaks) and its comment count, and a
+  change letter (A/M/D/R), +/- counts, a badge for its findings (red when one is a blocker) and its comment count, and a
   **viewed** checkbox (kept per review in the browser, with an "x/y viewed" bar). Clicking a file scrolls to it; the
   row of the file in view is highlighted as you scroll. **Filter files** narrows it by path, **Collapse all** folds
   every folder, and the arrow keys move through it (Right/Left open and close folders).
@@ -131,8 +131,8 @@ the developer through the change, and they can ask about anything.
   - `chapters` by importance: the heart of the change first, then its consequences, then the glue (wiring, config,
     tests, docs). Each has a `title`, `why` it matters, and its `files` in reading order, each with a one-line `summary`;
   - `notes`: what non-obvious lines do and why (explanations, not problems);
-  - `suggestions`: optional improvements (clearer, simpler, safer later). Never a finding again: findings stay
-    `breaks` / `performance` only.
+  - `suggestions`: optional improvements (clearer, simpler, safer later). Never a finding again: a finding is a
+    real problem in one of the rubric's areas (§3).
   - `callouts` (added 2026-10-13, from pi-review's "human reviewer callouts"): heads-ups that aren't problems, each a
     `kind` and a one-sentence `detail`: `migration`, `dependency`, `auth`, `contract`, `destructive`,
     `feature-flag` or `config`. Fit keeps the known kinds with a detail, once each, at most 8. The overview shows them
@@ -214,8 +214,11 @@ Delivery (one PR each, under 1000 lines):
    come with the kit). Findings arrive as JSON (today's format) and stream into the session. What it's measured against
    (added 2026-10-12, the same for a chat `!review`):
    - **the team's review guide**: `ReviewRules` has the reviewer read `docs/reviewers/README.md` first when the
-     repository has one, with the files it points to; a problem it describes counts as a finding (`breaks`, or
-     `performance` when it's about speed), even where the default list would leave it out;
+     repository has one, with the files it points to; a requirement it states counts as a finding (area
+     `conventions`), even where the rubric's areas would leave it out;
+   - **the repository's review rules** (added 2026-10-24): `.agentd/reviewers/general.md` and one file per area
+     (`security.md`, `performance.md`, …) from the base commit, at most 16 KB together (`ReviewRubric.ForReviewAsync`);
+     a requirement they state is a finding with the file in `rule`;
    - **the work items** (`ReviewWorkItems`): a PR's linked work items, or the one its branch names
      (`ai/5617-…`, `feature/5617-…`) when it links none, at most three, each with its type, acceptance criteria and
      description; a **Task's parent user story** comes right after it (once, even for several tasks). Two commits get
@@ -226,15 +229,24 @@ At most two reviews run at once (`ReviewSessionReviewer.MaxConcurrent`). A sessi
 started again by the review monitor's next pass. A usage limit, an unreadable reply or an error makes it `Failed`
 with the reason shown on the page.
 
-**The rubric:** `ReviewRules` ends with `ReviewChecks` (revised 2026-10-13, adapted from
-[pi-review](https://github.com/earendil-works/pi-review/blob/main/review.ts)'s rubric). It keeps agentd's two kinds,
-and adds:
-- what qualifies: introduced by this change, provable (name the affected code), unintended, and one problem the
-  author would fix;
-- what to look hard at: silent failure (a catch or fallback that hides an error, errors matched by message text),
-  untrusted input (string-built SQL, unchecked redirects, server-side fetches that can reach internal addresses,
-  sanitizing where escaping works), and unbounded queues or retries;
-- how to write a finding: why and when it happens, not overstated, the most relevant line, and a concrete fix.
+**The rubric** (`Application/Reviews/ReviewRubric.cs`, revised 2026-10-24; it was two kinds, `breaks` and
+`performance`, in the Claude runner's instructions): the same text for every runner and model, in `ReviewRules`.
+- **Areas:** `correctness` (bugs, crashes, data loss, silent failure, breaking changes, unmet acceptance criteria),
+  `security` (injection, missing authorization, secrets, unchecked redirects, SSRF, unsafe deserialization, weak
+  crypto, risky dependencies), `performance` (N+1, unbounded loops or results, blocking calls, missing paging or
+  indexes), `reliability` (no timeouts, unbounded retries or fan-out, races, leaks, migrations without a safe rollback),
+  `tests` (new behavior no test would catch, a fix with no regression test, a test that can't fail) and `conventions`
+  (a requirement the repository states in `AGENTS.md` or its review rules, quoted in `rule`).
+- **Severity:** `blocker` (breaks the app, a security hole, data loss or a broken stated rule: fix before merging),
+  `major` (a real problem that doesn't break the app today) or `minor` (a small fix the author would want: at most 5,
+  never style). 🔴 🟠 🟡 in chat, on the PR and on the page.
+- **Confidence:** `high` (confirmed in the code), `medium` (likely; the default) or `low` (blockers only, worth a
+  person's look). The PR and chat show it when it isn't high.
+- **What qualifies** (from [pi-review](https://github.com/earendil-works/pi-review/blob/main/review.ts)'s rubric, kept):
+  introduced by this change, provable (name the affected code), unintended, and one problem the author would fix; how
+  to write it: why and when, not overstated, the most relevant line, a concrete fix.
+- **Older reviews** keep their stored `breaks` and `performance`: they read as blocker and major, and a reply in the old
+  shape is accepted the same way (`ReviewFindings.Normalize`).
 
 Cleaner-code points (duplication, needless helpers, checks that hide programming errors) go to the guide's
 suggestions (`CleanCodeSuggestions`), never to the findings.

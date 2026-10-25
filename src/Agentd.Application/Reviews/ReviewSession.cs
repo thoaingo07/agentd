@@ -40,13 +40,22 @@ public sealed record SessionFinding(
     [property: JsonPropertyName("detail")] string? Detail,
     [property: JsonPropertyName("suggestion")] string? Suggestion,
     [property: JsonPropertyName("decision")] string Decision = FindingDecisions.Kept,
-    [property: JsonPropertyName("edited")] string? Edited = null)
+    [property: JsonPropertyName("edited")] string? Edited = null,
+    [property: JsonPropertyName("area")] string? Area = null,
+    [property: JsonPropertyName("confidence")] string? Confidence = null,
+    [property: JsonPropertyName("rule")] string? Rule = null)
 {
     public static SessionFinding From(ReviewFinding finding)
     {
         ArgumentNullException.ThrowIfNull(finding);
-        return new(finding.Severity, finding.File, finding.Line, finding.Title, finding.Detail, finding.Suggestion);
+        return new(finding.Severity, finding.File, finding.Line, finding.Title, finding.Detail, finding.Suggestion,
+            Area: finding.Area, Confidence: finding.Confidence, Rule: finding.Rule);
     }
+
+    /// <summary>As a <see cref="ReviewFinding"/> to post or fix, with the person's words when they edited it.</summary>
+    public ReviewFinding ToFinding() => Decision == FindingDecisions.Edited && !string.IsNullOrWhiteSpace(Edited)
+        ? new(Severity, File, Line, Title, Edited.Trim(), null, Area: Area, Confidence: Confidence, Rule: Rule)
+        : new(Severity, File, Line, Title, Detail, Suggestion, Area: Area, Confidence: Confidence, Rule: Rule);
 }
 
 /// <param name="Id">The session.</param>

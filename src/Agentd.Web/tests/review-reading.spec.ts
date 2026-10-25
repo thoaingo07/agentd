@@ -6,7 +6,7 @@ import { isGenerated } from '../ClientApps/shared/utils/generated'
 
 // Reading a review (review-sessions.md §2a, step 5): generated files' diffs are hidden until asked.
 const lock = parseDiff('diff --git a/src/Agentd.Web/package-lock.json b/src/Agentd.Web/package-lock.json\n--- a/src/Agentd.Web/package-lock.json\n+++ b/src/Agentd.Web/package-lock.json\n@@ -1,1 +1,1 @@\n-"version": "1"\n+"version": "2"\n')[0]!
-const finding = { number: 1, severity: 'breaks', file: lock.newPath, line: 1, title: 'Downgrades a package', detail: null, suggestion: null, decision: 'kept', edited: null }
+const finding = { number: 1, severity: 'blocker', file: lock.newPath, line: 1, title: 'Downgrades a package', detail: null, suggestion: null, decision: 'kept', edited: null, area: 'security', confidence: 'high', rule: null }
 
 describe('generated files', () => {
   it.each([

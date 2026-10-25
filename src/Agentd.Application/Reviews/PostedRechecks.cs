@@ -41,7 +41,7 @@ public static class PostedRechecks
         sb.AppendLine();
         sb.Append("For each finding decide: fixed (the problem is gone in the code: check the code, not just the reply), closed (the author " +
             "convinced you it isn't a problem: say so briefly) or open (still there: reply only with what is still wrong and where, or null " +
-            "when there's nothing new to say). Add problems the new commits introduce under \"new\" (breaks or performance only). Then end " +
+            "when there's nothing new to say). Add problems the new commits introduce under \"new\", in the review-findings shape (area, severity, confidence, file, line, title, detail, suggestion, rule). Then end " +
             "with:\n```review-recheck\n{\"findings\":[{\"n\":1,\"status\":\"fixed\",\"reply\":null}],\"new\":[]}\n```");
         return sb.ToString();
     }

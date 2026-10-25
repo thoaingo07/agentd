@@ -49,7 +49,7 @@ public sealed class RepositoryConventionsTests
         Assert.IsNull(imports);
         Assert.AreEqual((RepositoryConventions.MaxBytes, true), (full!.Text.Length, full.Truncated));
         StringAssert.Contains(RepositoryConventions.ForReview(full), "read the rest of `AGENTS.md` yourself");
-        StringAssert.Contains(RepositoryConventions.ForReview(full), "counts as a finding (breaks)");
+        StringAssert.Contains(RepositoryConventions.ForReview(full), "counts as a finding (area conventions, severity blocker");
         Assert.AreEqual(string.Empty, RepositoryConventions.ForWork(null));
     }
 }

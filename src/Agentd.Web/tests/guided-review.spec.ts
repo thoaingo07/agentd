@@ -22,7 +22,7 @@ const guide = {
   suggestions: [{ file: 'src/Sync.cs', line: 41, title: 'Make the chunk size configurable', detail: 'Tables differ.', suggestion: 'Read it from options.' }],
   callouts: [{ kind: 'config', detail: 'Sync:ChunkSize defaults to 5000.' }],
 }
-const finding = { number: 1, severity: 'breaks', file: 'src/Sync.cs', line: 41, title: 'Unbounded read', detail: null, suggestion: null, decision: 'kept', edited: null }
+const finding = { number: 1, severity: 'breaks', file: 'src/Sync.cs', line: 41, title: 'Unbounded read', detail: null, suggestion: null, decision: 'kept', edited: null, area: 'correctness', confidence: 'high', rule: null }
 let session: Record<string, unknown>
 let diffText: string
 let diffFiles: string[]

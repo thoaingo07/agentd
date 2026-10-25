@@ -54,7 +54,7 @@ public sealed class RepositoryConventions(IWorktreeManager git)
     /// <summary>For a review: the rules the change is checked against.</summary>
     public static string ForReview(RepositoryRules? rules) => Section(rules,
         "Check the change against them too. Breaking a rule they state as a requirement (must, never, always, only) counts as a finding " +
-        "(breaks), even where the list of what to report would leave it out; preferences and style advice don't.");
+        "(area conventions, severity blocker, the rule quoted in rule); preferences and style advice don't.");
 
     private static string Section(RepositoryRules? rules, string how)
     {

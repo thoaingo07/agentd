@@ -128,7 +128,7 @@ internal static class ReviewCommand
         sb.AppendLine(CultureInfo.InvariantCulture, $"Compared with {baseLabel}; {files} file(s). {result.Summary}").AppendLine();
         if (result.Findings.Count == 0)
         {
-            return sb.AppendLine("No findings: nothing that can break the app or slow it down.").ToString();
+            return sb.AppendLine("No findings.").ToString();
         }
 
         sb.AppendLine("Fix these, then run `agentd review` again:").AppendLine();
@@ -136,7 +136,7 @@ internal static class ReviewCommand
         foreach (var f in result.Findings)
         {
             var where = f.File is null ? string.Empty : $" · `{f.File}{(f.Line is { } l ? string.Create(CultureInfo.InvariantCulture, $":{l}") : string.Empty)}`";
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{++n}. {(f.Severity == ReviewFindings.Breaks ? "🔴" : "🟠")} **{f.Title}**{where}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{++n}. {ReviewFindings.Icon(f.Severity)} **{f.Title}**{where}");
             if (!string.IsNullOrWhiteSpace(f.Detail))
             {
                 sb.AppendLine(CultureInfo.InvariantCulture, $"   {f.Detail.Trim().ReplaceLineEndings(" ")}");

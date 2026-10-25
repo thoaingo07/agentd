@@ -29,7 +29,7 @@ public sealed class BranchReviewsTests
 
         Assert.AreEqual("🔍 Reviewing `feature/keyset` → `release/1.2` in sysmin (review #1). I'll say here when the findings are in. The page: https://agentd.example:18008/reviews/1", reply.Value);
         var notice = Sent().Single();
-        StringAssert.StartsWith(notice, "📝 The review of `feature/keyset` → `release/1.2` is ready: 🔴 1 🟠 0. One real bug.");
+        StringAssert.StartsWith(notice, "📝 The review of `feature/keyset` → `release/1.2` is ready: 🔴 1 blocker(s), 0 other(s). One real bug.");
         StringAssert.EndsWith(notice, "https://agentd.example:18008/reviews/1");
     }
 
