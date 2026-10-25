@@ -37,7 +37,7 @@ public sealed partial class SweepWorktreesHandler(
         {
             foreach (var folder in await worktrees.ListFoldersAsync(repo, cancellationToken).ConfigureAwait(false))
             {
-                if (await UnusedAsync(folder.Name, cancellationToken).ConfigureAwait(false))
+                if (await UnusedAsync(repo, folder.Name, cancellationToken).ConfigureAwait(false))
                 {
                     await worktrees.RemoveAsync(repo, new WorktreePath(folder.Path), cancellationToken).ConfigureAwait(false);
                     removed++;
@@ -50,7 +50,7 @@ public sealed partial class SweepWorktreesHandler(
         return removed;
     }
 
-    private async Task<bool> UnusedAsync(string name, CancellationToken ct)
+    private async Task<bool> UnusedAsync(Domain.Repositories.Repository repo, string name, CancellationToken ct)
     {
         if (Folder().Match(name) is not { Success: true } match)
         {
@@ -61,12 +61,12 @@ public sealed partial class SweepWorktreesHandler(
         switch (match.Groups["kind"].Value)
         {
             case "wi":
-                if (await jobs.FindActiveByWorkItemAsync(WorkItemId.From((int)id), ct).ConfigureAwait(false) is not null)
+                if (await jobs.FindActiveByWorkItemAsync(repo.AzureDevOps.Organization, WorkItemId.From((int)id), ct).ConfigureAwait(false) is not null)
                 {
                     return false;
                 }
 
-                var latest = (await history.ListJobsAsync(WorkItemId.From((int)id), ct).ConfigureAwait(false)).MaxBy(j => j.CreatedAt);
+                var latest = (await history.ListJobsAsync(repo.AzureDevOps.Organization, WorkItemId.From((int)id), ct).ConfigureAwait(false)).MaxBy(j => j.CreatedAt);
                 var age = latest is null ? TimeSpan.MaxValue : clock.UtcNow - latest.UpdatedAt;
                 return latest?.State switch
                 {

@@ -20,6 +20,12 @@ public sealed class Job : AggregateRoot<JobId>
 
     public RepositoryName Repository { get; private set; }
 
+    /// <summary>
+    /// The work item's Azure DevOps organization, lowercase (its repository's): a number is unique only within one, and agentd
+    /// works with several. Empty for a job whose repository was gone when organizations were added.
+    /// </summary>
+    public string WorkItemOrganization { get; private set; } = string.Empty;
+
     public string Title { get; private set; } = string.Empty;
 
     public JobState State { get; private set; }
@@ -78,13 +84,14 @@ public sealed class Job : AggregateRoot<JobId>
     public long Version { get; private set; }
 
     /// <summary>A new job for a claimed work item, in <see cref="JobState.Queued"/>.</summary>
-    public static Job Create(WorkItemId workItem, RepositoryName repository, string title, IClock clock)
+    public static Job Create(WorkItemId workItem, RepositoryName repository, string title, IClock clock, string? workItemOrganization = null)
     {
         ArgumentNullException.ThrowIfNull(clock);
         var now = clock.UtcNow;
         var job = new Job(clock)
         {
             WorkItemId = workItem,
+            WorkItemOrganization = workItemOrganization?.Trim().ToLowerInvariant() ?? string.Empty,
             Repository = repository,
             Title = title?.Trim() ?? string.Empty,
             State = JobState.Queued,
@@ -104,6 +111,7 @@ public sealed class Job : AggregateRoot<JobId>
         {
             Id = s.Id,
             WorkItemId = s.WorkItemId,
+            WorkItemOrganization = s.WorkItemOrganization,
             Repository = s.Repository,
             Title = s.Title,
             State = s.State,
@@ -134,7 +142,7 @@ public sealed class Job : AggregateRoot<JobId>
     /// <summary>Current state as a snapshot, for storage.</summary>
     public JobSnapshot ToSnapshot() => new(
         Id, WorkItemId, Repository, Title, State, Branch, Worktree, Session, PullRequest, Draft,
-        Attempt, ResumeCount, PublishAttempts, LastError, NotBefore, CreatedAt, UpdatedAt, Version, PendingMessages, WaitingSince, WaitReminders, PlanStatus, Estimate, FixRounds, Review, Handoff);
+        Attempt, ResumeCount, PublishAttempts, LastError, NotBefore, CreatedAt, UpdatedAt, Version, PendingMessages, WaitingSince, WaitReminders, PlanStatus, Estimate, FixRounds, Review, Handoff, WorkItemOrganization);
 
     /// <summary>Called by storage after an insert or save.</summary>
     public void Persisted(JobId id, long version)
@@ -708,7 +716,8 @@ public sealed record JobSnapshot(
     PlanEstimate? Estimate = null,
     int FixRounds = 0,
     ReviewState? Review = null,
-    HandoffStatus Handoff = HandoffStatus.None);
+    HandoffStatus Handoff = HandoffStatus.None,
+    string WorkItemOrganization = "");
 
 /// <summary>
 /// The knowledge hand-off: Requested (waiting for a turn) → Proposing (read-only, agreeing with the developer)

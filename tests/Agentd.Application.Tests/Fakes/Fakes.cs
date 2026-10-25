@@ -29,12 +29,16 @@ internal sealed class InMemoryJobs(IClock clock) : IJobRepository
     public Task<Job?> GetAsync(JobId id, CancellationToken cancellationToken) =>
         Task.FromResult(_rows.TryGetValue(id.Value, out var s) ? Job.Rehydrate(s, clock) : null);
 
-    public Task<Job?> FindActiveByWorkItemAsync(WorkItemId workItem, CancellationToken cancellationToken) =>
-        Task.FromResult(_rows.Values.Where(s => s.WorkItemId == workItem && !s.State.IsTerminal()).Select(s => Job.Rehydrate(s, clock)).FirstOrDefault());
+    public Task<Job?> FindActiveByWorkItemAsync(string? organization, WorkItemId workItem, CancellationToken cancellationToken) =>
+        Task.FromResult(_rows.Values.Where(s => s.WorkItemId == workItem && !s.State.IsTerminal() && SameOrg(organization, s.WorkItemOrganization)).Select(s => Job.Rehydrate(s, clock)).FirstOrDefault());
+
+    /// <summary>Like the routines: null is any organization, and they're compared lowercase.</summary>
+    private static bool SameOrg(string? organization, string stored) =>
+        string.IsNullOrWhiteSpace(organization) || string.Equals(organization.Trim(), stored, StringComparison.OrdinalIgnoreCase);
 
     public Task<Result> AddAsync(Job job, CancellationToken cancellationToken)
     {
-        if (_rows.Values.Any(s => s.WorkItemId == job.WorkItemId && !s.State.IsTerminal()))
+        if (_rows.Values.Any(s => s.WorkItemId == job.WorkItemId && s.WorkItemOrganization == job.WorkItemOrganization && !s.State.IsTerminal()))
         {
             return Task.FromResult(Result.Fail(DomainError.Conflict("active job exists")));
         }

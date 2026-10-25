@@ -4,12 +4,18 @@ RETURNS SETOF agentd.jobs
 LANGUAGE sql STABLE
 AS $$ SELECT * FROM agentd.jobs WHERE jobs.id = p_id $$;
 
-CREATE OR REPLACE FUNCTION agentd.job_find_active_by_work_item(p_work_item_id int)
+DROP FUNCTION IF EXISTS agentd.job_find_active_by_work_item(int);
+
+-- The work item's active job: in organization p_org (any organization when null).
+CREATE OR REPLACE FUNCTION agentd.job_find_active_by_work_item(p_work_item_id int, p_org text)
 RETURNS SETOF agentd.jobs
 LANGUAGE sql STABLE
 AS $$
     SELECT * FROM agentd.jobs
      WHERE jobs.work_item_id = p_work_item_id AND jobs.state NOT IN ('Done', 'Failed', 'Cancelled')
+       AND (p_org IS NULL OR jobs.work_item_org = lower(p_org))
+     ORDER BY jobs.created_at DESC, jobs.id DESC
+     LIMIT 1
 $$;
 
 CREATE OR REPLACE FUNCTION agentd.job_list_by_state(p_states text[])

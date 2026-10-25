@@ -34,11 +34,12 @@ public sealed record PullRequestLink(long JobId, string Url);
 /// <param name="Error">The last delivery error.</param>
 public sealed record ConversationEntry(DateTimeOffset At, long? JobId, string Direction, string Kind, string Text, string? Provider, string? From, string? Status, string? Error);
 
-public sealed record GetWorkItem(WorkItemId WorkItemId);
+/// <summary>A work item's page: <paramref name="Organization"/> picks it among organizations (null: every one with the number).</summary>
+public sealed record GetWorkItem(WorkItemId WorkItemId, string? Organization = null);
 
-public sealed record GetWorkItemTimeline(WorkItemId WorkItemId, long? After, long? Before, int Limit);
+public sealed record GetWorkItemTimeline(WorkItemId WorkItemId, long? After, long? Before, int Limit, string? Organization = null);
 
-public sealed record GetWorkItemConversation(WorkItemId WorkItemId);
+public sealed record GetWorkItemConversation(WorkItemId WorkItemId, string? Organization = null);
 
 public sealed class GetWorkItemHandler(IWorkItemHistory history, IConversationStore conversations, JobActivity activity, IClock clock)
     : IQueryHandler<GetWorkItem, WorkItemSummary?>
@@ -46,7 +47,7 @@ public sealed class GetWorkItemHandler(IWorkItemHistory history, IConversationSt
     public async Task<WorkItemSummary?> Handle(GetWorkItem query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var jobs = await history.ListJobsAsync(query.WorkItemId, cancellationToken).ConfigureAwait(false);
+        var jobs = await history.ListJobsAsync(query.Organization, query.WorkItemId, cancellationToken).ConfigureAwait(false);
         if (jobs.Count == 0)
         {
             return null;
@@ -79,7 +80,7 @@ public sealed class GetWorkItemTimelineHandler(IWorkItemHistory history) : IQuer
     public async Task<EventPage> Handle(GetWorkItemTimeline query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var page = await history.ReadEventsAsync(query.WorkItemId, query.After, query.Before, query.Limit + 1, cancellationToken).ConfigureAwait(false);
+        var page = await history.ReadEventsAsync(query.Organization, query.WorkItemId, query.After, query.Before, query.Limit + 1, cancellationToken).ConfigureAwait(false);
         var hasMore = page.Count > query.Limit;
         var trimmed = hasMore ? (query.Before is null ? page.Take(query.Limit) : page.Skip(1)).ToList() : page.ToList();
         return new EventPage(trimmed, trimmed.Count > 0 ? trimmed[0].Seq : null, trimmed.Count > 0 ? trimmed[^1].Seq : null, hasMore);
@@ -100,7 +101,7 @@ public sealed class GetWorkItemConversationHandler(IWorkItemHistory history, Inb
     public async Task<IReadOnlyList<ConversationEntry>> Handle(GetWorkItemConversation query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var entries = (await history.ListPostedAsync(query.WorkItemId, MaxPosted, cancellationToken).ConfigureAwait(false))
+        var entries = (await history.ListPostedAsync(query.Organization, query.WorkItemId, MaxPosted, cancellationToken).ConfigureAwait(false))
             .Select(m => new ConversationEntry(m.At, m.JobId, "out", m.Kind, m.Markdown, m.Provider, null, m.Status, m.LastError))
             .ToList();
 
@@ -108,7 +109,7 @@ public sealed class GetWorkItemConversationHandler(IWorkItemHistory history, Inb
         long after = 0;
         for (var i = 0; i < MaxEventPages; i++)
         {
-            var events = await history.ReadEventsAsync(query.WorkItemId, after, null, EventPage, cancellationToken).ConfigureAwait(false);
+            var events = await history.ReadEventsAsync(query.Organization, query.WorkItemId, after, null, EventPage, cancellationToken).ConfigureAwait(false);
             entries.AddRange(events.Select(Incoming).OfType<ConversationEntry>());
             jobs.UnionWith(events.Select(e => e.JobId).OfType<long>());
             if (events.Count < EventPage)

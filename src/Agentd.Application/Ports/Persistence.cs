@@ -10,7 +10,11 @@ public interface IJobRepository
 {
     Task<Job?> GetAsync(JobId id, CancellationToken cancellationToken);
 
-    Task<Job?> FindActiveByWorkItemAsync(WorkItemId workItem, CancellationToken cancellationToken);
+    /// <summary>
+    /// The work item's active job. A number is unique only within its organization: <paramref name="organization"/> narrows to
+    /// one (null: any organization, the newest).
+    /// </summary>
+    Task<Job?> FindActiveByWorkItemAsync(string? organization, WorkItemId workItem, CancellationToken cancellationToken);
 
     /// <summary>Inserts a new job and its pending events. Conflict if an active job already exists for the work item.</summary>
     Task<Result> AddAsync(Job job, CancellationToken cancellationToken);
@@ -33,17 +37,20 @@ public interface IJobRepository
 /// <summary>A message agentd posted (the outbox row), for the work item conversation.</summary>
 public sealed record PostedMessage(long Id, long? JobId, string Provider, string Kind, string Status, string Markdown, DateTimeOffset At, string? LastError);
 
-/// <summary>A work item's history across all its jobs (the Web UI work item view).</summary>
+/// <summary>
+/// A work item's history across all its jobs (the Web UI work item view). <c>organization</c> narrows to the work item in
+/// that organization; null takes every organization's work item with the number.
+/// </summary>
 public interface IWorkItemHistory
 {
     /// <summary>Every job of the work item, oldest first.</summary>
-    Task<IReadOnlyList<Job>> ListJobsAsync(WorkItemId workItem, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Job>> ListJobsAsync(string? organization, WorkItemId workItem, CancellationToken cancellationToken);
 
     /// <summary>Events of its jobs after <paramref name="after"/> (ascending) or the newest before <paramref name="before"/> (returned ascending).</summary>
-    Task<IReadOnlyList<Events.AgentEventDto>> ReadEventsAsync(WorkItemId workItem, long? after, long? before, int limit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Events.AgentEventDto>> ReadEventsAsync(string? organization, WorkItemId workItem, long? after, long? before, int limit, CancellationToken cancellationToken);
 
     /// <summary>What agentd posted for it, oldest first.</summary>
-    Task<IReadOnlyList<PostedMessage>> ListPostedAsync(WorkItemId workItem, int limit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PostedMessage>> ListPostedAsync(string? organization, WorkItemId workItem, int limit, CancellationToken cancellationToken);
 }
 
 /// <summary>History filters; null means "any".</summary>

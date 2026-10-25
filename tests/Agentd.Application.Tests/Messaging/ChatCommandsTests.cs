@@ -108,7 +108,7 @@ public sealed class ChatCommandsTests
         StringAssert.Contains(_chat.SentText[0], $"https://chat.example/thread-{conversation.JobId}");
         StringAssert.Contains(_chat.SentText[1], "for work item #555");
         StringAssert.Contains(_chat.SentText[2], "Usage: `run <work item id>`");
-        Assert.IsNotNull(await _t.Jobs.FindActiveByWorkItemAsync(WorkItemId.From(555), default));
+        Assert.IsNotNull(await _t.Jobs.FindActiveByWorkItemAsync(null, WorkItemId.From(555), default));
     }
 
     [TestMethod]

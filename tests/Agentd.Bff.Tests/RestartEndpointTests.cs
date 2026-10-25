@@ -135,7 +135,7 @@ public sealed class RestartEndpointTests
 
         public Task<Job?> GetAsync(JobId id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<Job?> FindActiveByWorkItemAsync(WorkItemId workItem, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Job?> FindActiveByWorkItemAsync(string? organization, WorkItemId workItem, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<Result> AddAsync(Job job, CancellationToken cancellationToken) => throw new NotSupportedException();
 

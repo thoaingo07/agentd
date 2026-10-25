@@ -197,13 +197,13 @@ public sealed class IncidentServiceTests : IDisposable
     {
         public Dictionary<int, IReadOnlyList<Job>> Jobs { get; } = [];
 
-        public Task<IReadOnlyList<Job>> ListJobsAsync(WorkItemId workItem, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<Job>> ListJobsAsync(string? organization, WorkItemId workItem, CancellationToken cancellationToken) =>
             Task.FromResult(Jobs.GetValueOrDefault(workItem.Value) ?? []);
 
-        public Task<IReadOnlyList<Application.Events.AgentEventDto>> ReadEventsAsync(WorkItemId workItem, long? after, long? before, int limit, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<Application.Events.AgentEventDto>> ReadEventsAsync(string? organization, WorkItemId workItem, long? after, long? before, int limit, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public Task<IReadOnlyList<PostedMessage>> ListPostedAsync(WorkItemId workItem, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PostedMessage>> ListPostedAsync(string? organization, WorkItemId workItem, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class Agent : IBrainstormAgent

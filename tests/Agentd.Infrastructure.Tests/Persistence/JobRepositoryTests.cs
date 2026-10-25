@@ -74,6 +74,42 @@ public sealed class JobRepositoryTests
     }
 
     [TestMethod]
+    public async Task The_same_number_in_another_organization_is_another_work_item_and_lookups_take_the_organization()
+    {
+        var repo = Repo();
+        var wi = Interlocked.Increment(ref s_nextWorkItem);
+        var ermsystem = NewJob(wi, "ermsystem");
+        var contoso = NewJob(wi, "Contoso");
+        await repo.AddAsync(ermsystem, default);
+
+        var other = await repo.AddAsync(contoso, default);
+        var again = await repo.AddAsync(NewJob(wi, "CONTOSO"), default);
+
+        Assert.IsTrue(other.IsSuccess, other.Error?.Message);
+        Assert.AreEqual("conflict", again.Error?.Code, "the same organization in another case is the same work item");
+        Assert.AreEqual(ermsystem.Id, (await repo.FindActiveByWorkItemAsync("ErmSystem", WorkItemId.From(wi), default))?.Id);
+        Assert.AreEqual(contoso.Id, (await repo.FindActiveByWorkItemAsync("contoso", WorkItemId.From(wi), default))?.Id);
+        Assert.IsNull(await repo.FindActiveByWorkItemAsync("fabrikam", WorkItemId.From(wi), default));
+        Assert.AreEqual("contoso", (await repo.GetAsync(contoso.Id, default))!.WorkItemOrganization, "stored lowercase");
+    }
+
+    [TestMethod]
+    public async Task Parallel_claims_of_one_work_item_in_two_organizations_make_one_job_each()
+    {
+        var repo = Repo();
+        var wi = Interlocked.Increment(ref s_nextWorkItem);
+        var results = new System.Collections.Concurrent.ConcurrentBag<(string Org, bool Ok)>();
+
+        await Parallel.ForEachAsync(Enumerable.Range(0, 20), async (i, ct) =>
+        {
+            var org = i % 2 == 0 ? "ermsystem" : "contoso";
+            results.Add((org, (await repo.AddAsync(NewJob(wi, org), ct)).IsSuccess));
+        });
+
+        Assert.AreEqual((1, 1), (results.Count(r => r is { Org: "ermsystem", Ok: true }), results.Count(r => r is { Org: "contoso", Ok: true })));
+    }
+
+    [TestMethod]
     public async Task A_stale_version_is_a_conflict_and_changes_nothing()
     {
         var repo = Repo();
@@ -147,7 +183,7 @@ public sealed class JobRepositoryTests
         await repo.AddAsync(job, default);
 
         var queued = await repo.ListByStateAsync([JobState.Queued], default);
-        var active = await repo.FindActiveByWorkItemAsync(job.WorkItemId, default);
+        var active = await repo.FindActiveByWorkItemAsync(null, job.WorkItemId, default);
 
         Assert.IsTrue(queued.Any(j => j.Id == job.Id));
         Assert.AreEqual(job.Id, active!.Id);
@@ -174,7 +210,7 @@ public sealed class JobRepositoryTests
         Assert.IsTrue((await repo.SaveAsync(loaded, default)).IsSuccess);
         Assert.AreEqual(1, (await repo.GetAsync(job.Id, default))!.WaitReminders);
         CollectionAssert.AreEqual(new[] { "tngo: also update the docs" }, loaded.PendingMessages.ToArray());
-        Assert.AreEqual(loaded.Id, (await repo.FindActiveByWorkItemAsync(loaded.WorkItemId, default))?.Id, "waiting jobs stay active");
+        Assert.AreEqual(loaded.Id, (await repo.FindActiveByWorkItemAsync(null, loaded.WorkItemId, default))?.Id, "waiting jobs stay active");
         CollectionAssert.IsSubsetOf(new[] { "DeveloperReplied", "DeveloperQuestionAsked" }, await EventTypesAsync(job.Id));
     }
 
@@ -219,7 +255,7 @@ public sealed class JobRepositoryTests
         Assert.AreEqual((JobState.Running, 1), (loaded.State, loaded.FixRounds));
         CollectionAssert.AreEqual(new[] { 11, 12 }, loaded.Review.SeenCommentIds.ToArray());
         Assert.AreEqual(((int?)901, "h1"), (loaded.Review.LastBuildId, loaded.Review.ConflictCommit), "the handled build and conflicted head survive the round");
-        Assert.AreEqual(loaded.Id, (await repo.FindActiveByWorkItemAsync(loaded.WorkItemId, default))?.Id);
+        Assert.AreEqual(loaded.Id, (await repo.FindActiveByWorkItemAsync(null, loaded.WorkItemId, default))?.Id);
     }
 
     [TestMethod]
@@ -261,8 +297,8 @@ public sealed class JobRepositoryTests
         Assert.AreEqual(4L, capped.Total, "counting stops at cap + 1");
     }
 
-    private Job NewJob(int? workItem = null) =>
-        Job.Create(WorkItemId.From(workItem ?? Interlocked.Increment(ref s_nextWorkItem)), RepositoryName.From("sysmin"), "Fix login", _clock);
+    private Job NewJob(int? workItem = null, string organization = "ermsystem") =>
+        Job.Create(WorkItemId.From(workItem ?? Interlocked.Increment(ref s_nextWorkItem)), RepositoryName.From("sysmin"), "Fix login", _clock, organization);
 
     private static async Task<List<string>> EventTypesAsync(JobId id)
     {

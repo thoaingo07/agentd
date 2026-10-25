@@ -336,7 +336,7 @@ public sealed class EventsHubTests
             return Task.FromResult<Job?>(job);
         }
 
-        public Task<Job?> FindActiveByWorkItemAsync(WorkItemId workItem, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Job?> FindActiveByWorkItemAsync(string? organization, WorkItemId workItem, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<Result> AddAsync(Job job, CancellationToken cancellationToken) => throw new NotSupportedException();
 

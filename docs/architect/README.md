@@ -283,7 +283,7 @@ stateDiagram-v2
 
 | field | purpose |
 |---|---|
-| `work_item_id` | primary key |
+| `work_item_id`, `work_item_org` | the work item: its number and its Azure DevOps organization (lowercase; its repository's, 2026-10-25), since a number is unique only within one organization and agentd works with several. One active job per `(work_item_org, work_item_id)`; lookups and the work item's history take the organization (`null`: any) |
 | `repo`, `branch`, `worktree_path` | workspace |
 | `claude_session_id` | UUID passed to `claude --session-id`, reused with `--resume` |
 | *(`conversations` table)* | one row per provider conversation (thread/topic) that routes chat messages to this job; see [messaging-providers.md §7](messaging-providers.md#7-persistence-domain--persistence) |
