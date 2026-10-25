@@ -14,7 +14,10 @@ import { useSetupStore } from '../stores/setup'
 const setup = useSetupStore()
 const auths: Record<string, string> = { ServicePrincipal: 'Service principal', Pat: 'Personal access token', Entra: 'Entra sign-in', AzCli: 'az login', Default: 'The sign-in above' }
 const editing = ref<'new' | string | null>(null)
-const form = reactive({ name: '', auth: 'ServicePrincipal', tenantId: '', clientId: '', pat: '', clientSecret: '', projects: '' })
+const form = reactive({
+  name: '', auth: 'ServicePrincipal', tenantId: '', clientId: '', pat: '', clientSecret: '', projects: '',
+  reviewer: false, reviewerTenantId: '', reviewerClientId: '', reviewerSecret: '',
+})
 const busy = ref<string | null>(null)
 const check = ref<StepCheck | null>(null)
 const error = ref<string | null>(null)
@@ -23,6 +26,7 @@ function edit(org: AdoOrganization | null): void {
   Object.assign(form, {
     name: org?.name ?? '', auth: org?.auth ?? 'ServicePrincipal', tenantId: org?.tenantId ?? '', clientId: org?.clientId ?? '', pat: '', clientSecret: '',
     projects: (org?.projects ?? []).join(', '),
+    reviewer: org?.reviewer != null, reviewerTenantId: org?.reviewer?.tenantId ?? '', reviewerClientId: org?.reviewer?.clientId ?? '', reviewerSecret: '',
   })
   editing.value = org?.name ?? 'new'
   check.value = null
@@ -36,6 +40,7 @@ const input = () => {
     name: form.name.trim(), auth: form.auth, pat: form.auth === 'Pat' ? form.pat : null, clientSecret: principal ? form.clientSecret : null,
     tenantId: principal || form.auth === 'Entra' ? form.tenantId.trim() || null : null, clientId: principal ? form.clientId.trim() : null,
     projects: form.projects.split(',').map((p) => p.trim()).filter((p) => p.length > 0),
+    reviewer: form.reviewer ? { tenantId: form.reviewerTenantId.trim(), clientId: form.reviewerClientId.trim(), clientSecret: form.reviewerSecret } : null,
   }
 }
 
@@ -54,9 +59,10 @@ async function run(action: string, work: () => Promise<StepCheck | string>): Pro
 }
 
 const test = () => run('test', () => setup.testOrganization(input()))
+const testReviewer = () => run('reviewer', () => setup.testReviewer(input()))
 const save = () => run('save', async () => {
   await setup.saveOrganization(input())
-  Object.assign(form, { pat: '', clientSecret: '' })   // write-only: secrets aren't kept in the page
+  Object.assign(form, { pat: '', clientSecret: '', reviewerSecret: '' })   // write-only: secrets aren't kept in the page
   editing.value = null
   return `${form.name.trim()} saved: it applies from the next restart.`
 })
@@ -87,7 +93,7 @@ const secretSet = (o: AdoOrganization) => (o.auth === 'Pat' ? o.pat.set : o.auth
         class="flex flex-wrap items-center gap-3 rounded-box border border-base-300 p-3 text-sm"
       >
         <span class="font-mono font-semibold">{{ o.name }}</span>
-        <span class="text-muted">{{ auths[o.auth] ?? o.auth }}<template v-if="o.clientId"> · {{ o.clientId }}</template><template v-if="o.projects.length"> · polls {{ o.projects.join(', ') }}</template></span>
+        <span class="text-muted">{{ auths[o.auth] ?? o.auth }}<template v-if="o.clientId"> · {{ o.clientId }}</template><template v-if="o.projects.length"> · polls {{ o.projects.join(', ') }}</template><template v-if="o.reviewer"> · reviewer account</template></span>
         <span :class="secretSet(o) ? 'badge badge-success badge-sm' : 'badge badge-warning badge-sm'">
           {{ secretSet(o) ? 'ready' : 'no secret' }}
         </span>
@@ -194,6 +200,58 @@ const secretSet = (o: AdoOrganization) => (o.auth === 'Pat' ? o.pat.set : o.auth
         :status="editing === 'new' ? null : (saved(editing)?.pat ?? null)"
         hint="Made in that organization. Leave it empty to keep the saved one."
       />
+      <fieldset class="grid gap-3 rounded-box border border-base-300 p-3">
+        <label class="flex items-center gap-2 text-sm font-medium">
+          <input
+            v-model="form.reviewer"
+            type="checkbox"
+            class="checkbox checkbox-sm"
+          >
+          A reviewer account
+        </label>
+        <p class="text-xs text-muted">
+          A service principal people add to a pull request as a reviewer: agentd then reviews it as that account and keeps
+          reviewing new pushes. Add the app to the organization with a Basic license; it only needs to read code and
+          comment on pull requests, and agentd never approves.
+        </p>
+        <template v-if="form.reviewer">
+          <div class="grid gap-4 sm:grid-cols-2">
+            <label class="grid gap-1">
+              <span class="text-sm font-medium">Reviewer's directory (tenant) ID</span>
+              <input
+                v-model="form.reviewerTenantId"
+                class="input w-full font-mono"
+                autocomplete="off"
+              >
+            </label>
+            <label class="grid gap-1">
+              <span class="text-sm font-medium">Reviewer's application (client) ID</span>
+              <input
+                v-model="form.reviewerClientId"
+                class="input w-full font-mono"
+                autocomplete="off"
+              >
+            </label>
+          </div>
+          <SecretField
+            v-model="form.reviewerSecret"
+            label="Reviewer's client secret"
+            :status="editing === 'new' ? null : (saved(editing)?.reviewer?.clientSecret ?? null)"
+            hint="The secret's Value (not its ID). Leave it empty to keep the saved one."
+          />
+          <div>
+            <AgButton
+              variant="outline"
+              size="sm"
+              :loading="busy === 'reviewer'"
+              :disabled="!form.name.trim()"
+              @click="testReviewer"
+            >
+              Test the reviewer account
+            </AgButton>
+          </div>
+        </template>
+      </fieldset>
       <div class="flex flex-wrap gap-2">
         <AgButton
           variant="outline"

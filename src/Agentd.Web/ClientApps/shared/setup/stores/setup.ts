@@ -79,7 +79,10 @@ export const useSetupStore = defineStore('setup', () => {
     return send<StepCheck>('POST', `${base.value}/azure-devops/test`, { ...input, pat: input.pat?.trim() || null, clientSecret: input.clientSecret?.trim() || null })
   }
 
-  const organizationBody = (input: OrganizationRequest) => ({ ...input, pat: input.pat?.trim() || null, clientSecret: input.clientSecret?.trim() || null })
+  const organizationBody = (input: OrganizationRequest) => ({
+    ...input, pat: input.pat?.trim() || null, clientSecret: input.clientSecret?.trim() || null,
+    reviewer: input.reviewer ? { ...input.reviewer, clientSecret: input.reviewer.clientSecret?.trim() || null } : null,
+  })
 
   /** Gives an organization its own sign-in; an empty PAT or client secret keeps the saved one (required the first time). */
   async function saveOrganization(input: OrganizationRequest): Promise<SaveResult> {
@@ -97,6 +100,11 @@ export const useSetupStore = defineStore('setup', () => {
   /** Signs in to the organization with the given values (an empty secret: the saved one). Nothing is saved. */
   function testOrganization(input: OrganizationRequest): Promise<StepCheck> {
     return send<StepCheck>('POST', `${base.value}/azure-devops/organizations/test`, organizationBody(input))
+  }
+
+  /** Signs in to the organization as its reviewer account (an empty secret: the saved one). Nothing is saved. */
+  function testReviewer(input: OrganizationRequest): Promise<StepCheck> {
+    return send<StepCheck>('POST', `${base.value}/azure-devops/organizations/reviewer/test`, organizationBody(input))
   }
 
   async function loadGitKey(): Promise<void> {
@@ -251,7 +259,7 @@ export const useSetupStore = defineStore('setup', () => {
 
   return {
     base, session, expiresAt, database, azureDevOps, gitKey, claude, chat, repositories, models, artifactStorage, folders, review, completedAt, restartRequired,
-    loadSession, loadDatabase, saveDatabase, testDatabase, migrateDatabase, loadAzureDevOps, saveAzureDevOps, testAzureDevOps, saveOrganization, removeOrganization, testOrganization,
+    loadSession, loadDatabase, saveDatabase, testDatabase, migrateDatabase, loadAzureDevOps, saveAzureDevOps, testAzureDevOps, saveOrganization, removeOrganization, testOrganization, testReviewer,
     loadGitKey, generateGitKey, testGitAccess, loadClaude, saveClaudeToken, removeClaudeToken, testClaude,
     loadChat, saveChat, testChat, loadRepositories, addRepository, removeRepository, testRepository,
     loadModels, saveProfile, removeProfile, testProfile, saveSteps, loadReview, finish,
