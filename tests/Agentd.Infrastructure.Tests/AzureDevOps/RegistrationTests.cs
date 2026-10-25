@@ -26,7 +26,7 @@ public sealed class RegistrationTests
             o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = capture));
         await using var provider = services.BuildServiceProvider();
 
-        await provider.GetRequiredService<IWorkItemSource>().QueryTaggedAsync("ai-workflow", "ai-in-progress", ["New"], default);
+        await provider.GetRequiredService<IWorkItemSource>().QueryTaggedAsync(new WorkItemScope("ermsystem", "Portal"), "ai-workflow", "ai-in-progress", ["New"], default);
         await provider.GetRequiredService<IPullRequestService>().FindOpenAsync(
             new Domain.Repositories.Repository(Domain.Jobs.ValueObjects.RepositoryName.From("r"), "git@ssh.dev.azure.com:v3/org/proj/r", new Domain.Repositories.AzureDevOpsRepo("org", "proj", "r"), "main", null, []),
             Domain.Jobs.ValueObjects.BranchName.For(Domain.Jobs.ValueObjects.WorkItemId.From(1), "x"),

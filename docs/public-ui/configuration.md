@@ -41,10 +41,18 @@ secret write-only:
 "AzureDevOps": {
   "Organization": "ermsystem", "Project": "Portal", "Auth": "AzCli",
   "Organizations": {
-    "contoso": { "Auth": "ServicePrincipal", "TenantId": "<tenant B>", "ClientId": "<app B>" }   // + secret AzureDevOps:Organizations:contoso:ClientSecret
+    "contoso": { "Auth": "ServicePrincipal", "TenantId": "<tenant B>", "ClientId": "<app B>",   // + secret AzureDevOps:Organizations:contoso:ClientSecret
+                 "Projects": ["Shop"] },
+    "ermsystem": { "Projects": ["Tools"] }   // no Auth: the default sign-in, just another project to poll
   }
 }
 ```
+
+**Work items from several organizations and projects.** agentd picks up tagged work items in `Organization`/`Project` and in
+each organization's `Projects`. A work item number is unique only within its organization, so each job records its
+organization, and a work item goes only to a repository in that organization (its `repo:` tag or area path chooses among
+them). Everything about it (reading, the claim tag, comments, created tasks) happens in that organization, with its sign-in.
+`agentd doctor` lists how many are waiting in each project.
 
 Repository URLs can be SSH or HTTPS (`https://dev.azure.com/myorg/MyProject/_git/my-repo`); either way agentd reaches
 Azure DevOps over HTTPS with that sign-in, so no SSH key is needed (`Git:AzureDevOpsOverHttps = false` keeps SSH for SSH

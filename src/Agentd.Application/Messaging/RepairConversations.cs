@@ -38,7 +38,7 @@ public sealed class RepairConversationsHandler(
             }
 
             // Tags may limit the job to fewer providers; the work item tells.
-            if (await workItems.GetAsync(job.WorkItemId.Value, cancellationToken).ConfigureAwait(false) is { } item)
+            if (await workItems.GetAsync(job.WorkItemOrg, job.WorkItemId.Value, cancellationToken).ConfigureAwait(false) is { } item)
             {
                 await messaging.OpenConversationsAsync(job, item, cancellationToken).ConfigureAwait(false);
                 checkedJobs++;

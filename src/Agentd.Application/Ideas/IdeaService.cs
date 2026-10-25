@@ -470,7 +470,8 @@ public sealed partial class IdeaService(
             try
             {
                 ids[index] = await workItems.CreateAsync(new NewWorkItem(draft.Type, draft.Title, description, draft.AcceptanceCriteria, tags, draft.Estimate,
-                    draft.Parent is { } p && ids.TryGetValue(p, out var parent) ? parent.Id : null, repo.MatchAreaPaths.Count > 0 ? repo.MatchAreaPaths[0] : null), ct).ConfigureAwait(false);
+                    draft.Parent is { } p && ids.TryGetValue(p, out var parent) ? parent.Id : null, repo.MatchAreaPaths.Count > 0 ? repo.MatchAreaPaths[0] : null,
+                    repo.AzureDevOps.Organization, repo.AzureDevOps.Project), ct).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

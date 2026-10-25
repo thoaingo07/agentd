@@ -122,7 +122,7 @@ public sealed partial class ReviewService(
             + (instructions is null ? string.Empty : $"\n\nInstructions from {author}: {instructions}")
             + (page ? ReviewSessionReviewer.GuideAsk + " The guide goes to the review's page, not this thread." : string.Empty)
             + (string.IsNullOrWhiteSpace(details.Description) ? string.Empty : $"\n\nPR description:\n{Clip(details.Description, 3000)}")
-            + await WorkItemContextAsync(details, ct).ConfigureAwait(false)
+            + await WorkItemContextAsync(repo, details, ct).ConfigureAwait(false)
             + await OpenThreadsContextAsync(repo, details.Id, ct).ConfigureAwait(false)
             + RepositoryConventions.ForReview(await new RepositoryConventions(worktrees).ReadAsync(repo, details.TargetBranch, ct).ConfigureAwait(false))
             + await ReviewRubric.ForReviewAsync(worktrees, repo, details.TargetBranch, ct).ConfigureAwait(false);
@@ -232,8 +232,8 @@ public sealed partial class ReviewService(
     }
 
     /// <summary>The linked work items (a task's parent user story too): what the PR is supposed to do.</summary>
-    private Task<string> WorkItemContextAsync(PullRequestDetails pr, CancellationToken ct) =>
-        new ReviewWorkItems(workItems).ContextAsync(pr.WorkItems ?? [], ct);
+    private Task<string> WorkItemContextAsync(Repository repo, PullRequestDetails pr, CancellationToken ct) =>
+        new ReviewWorkItems(workItems).ContextAsync(repo.AzureDevOps.Organization, pr.WorkItems ?? [], ct);
 
     /// <summary>What reviewers already said (open human threads), so the agent doesn't repeat it.</summary>
     private async Task<string> OpenThreadsContextAsync(Repository repo, int id, CancellationToken ct)

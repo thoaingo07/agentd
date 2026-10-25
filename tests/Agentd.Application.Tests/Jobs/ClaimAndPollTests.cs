@@ -43,6 +43,7 @@ public sealed class ClaimAndPollTests
         var t = new TestContext();
         t.Registry.Repositories.Add(new(RepositoryName.From("shop"), "https://dev.azure.com/Contoso/Shop/_git/web", new AzureDevOpsRepo("Contoso", "Shop", "web"), "main", "repo:shop", []));
         t.WorkItems.Add(1234);
+        t.WorkItems.OrganizationsOf[1234] = ["ermsystem", "contoso"];
         await t.Claim().Handle(new ClaimWorkItem(WorkItemId.From(1234)), CancellationToken.None);
 
         var other = await t.Claim().Handle(new ClaimWorkItem(WorkItemId.From(1234), Force: true, Repository: RepositoryName.From("shop")), CancellationToken.None);
@@ -50,6 +51,35 @@ public sealed class ClaimAndPollTests
         Assert.IsTrue(other.IsSuccess, other.Error?.ToString());
         CollectionAssert.AreEquivalent(new[] { "ermsystem", "contoso" }, (await t.Jobs.ListByStateAsync([JobState.Queued], CancellationToken.None)).Select(j => j.WorkItemOrganization).ToList(), "lowercase, from each repository");
         Assert.AreEqual("shop", (await t.Jobs.FindActiveByWorkItemAsync("CONTOSO", WorkItemId.From(1234), CancellationToken.None))!.Repository.Value);
+    }
+
+    [TestMethod]
+    public async Task Polling_claims_each_organizations_work_items_for_its_own_repositories_and_talks_to_it_there()
+    {
+        var t = new TestContext();
+        t.Registry.Repositories.Add(new(RepositoryName.From("shop"), "https://dev.azure.com/contoso/Shop/_git/web", new AzureDevOpsRepo("contoso", "Shop", "web"), "main", null, ["Portal\\Platform"]));
+        t.WorkItems.ScopeList.Add(new("contoso", "Shop"));
+        t.WorkItems.Add(7);
+        t.WorkItems.OrganizationsOf[7] = ["contoso"];
+
+        var claimed = await new PollWorkItemsHandler(t.WorkItems, t.Claim(), t.Options).Handle(new PollWorkItems(), CancellationToken.None);
+
+        Assert.AreEqual(1, claimed.Value);
+        var job = t.Jobs.Single();
+        Assert.AreEqual(("shop", "contoso"), (job.Repository.Value, job.WorkItemOrganization), "the same area path, but only contoso's repository can take it");
+        Assert.IsTrue(t.WorkItems.Organizations.All(o => o == "contoso"), "read, claimed and commented in contoso");
+    }
+
+    [TestMethod]
+    public async Task A_chosen_repository_in_another_organization_is_refused()
+    {
+        var t = new TestContext();
+        t.WorkItems.Add(1234);
+
+        var result = await t.Claim().Handle(new ClaimWorkItem(WorkItemId.From(1234), Repository: RepositoryName.From("sysmin"), Organization: "contoso"), CancellationToken.None);
+
+        Assert.AreEqual("validation", result.Error?.Code);
+        StringAssert.Contains(result.Error!.Message, "is in the organization ermsystem, not contoso");
     }
 
     [TestMethod]
@@ -96,7 +126,7 @@ public sealed class ClaimAndPollTests
     public async Task Ambiguous_match_is_refused_with_a_comment()
     {
         var t = new TestContext();
-        t.Registry.Repositories.Add(new Repository(RepositoryName.From("other"), "git@x:v3/o/p/other", new AzureDevOpsRepo("o", "p", "other"), "main", null, ["Portal\\Platform"]));
+        t.Registry.Repositories.Add(new Repository(RepositoryName.From("other"), "git@x:v3/ermsystem/p/other", new AzureDevOpsRepo("ermsystem", "p", "other"), "main", null, ["Portal\\Platform"]));
         t.WorkItems.Add(5);
 
         var result = await t.Claim().Handle(new ClaimWorkItem(WorkItemId.From(5)), CancellationToken.None);

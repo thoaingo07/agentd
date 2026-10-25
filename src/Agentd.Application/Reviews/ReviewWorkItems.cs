@@ -20,8 +20,11 @@ public sealed partial class ReviewWorkItems(IWorkItemSource? workItems = null)
             ? [id]
             : [];
 
-    /// <summary>The reviewer's "Linked work items" section, each with its acceptance criteria and description, a task's parent after it.</summary>
-    public async Task<string> ContextAsync(IReadOnlyList<int> ids, CancellationToken ct)
+    /// <summary>
+    /// The reviewer's "Linked work items" section, each with its acceptance criteria and description, a task's parent after it.
+    /// They're in <paramref name="organization"/>: the change's repository's (a PR links only its own organization's).
+    /// </summary>
+    public async Task<string> ContextAsync(string? organization, IReadOnlyList<int> ids, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ids);
         if (workItems is null || ids.Count == 0)
@@ -34,20 +37,20 @@ public sealed partial class ReviewWorkItems(IWorkItemSource? workItems = null)
         var parts = new List<string>();
         foreach (var id in linked)
         {
-            if (await ReadAsync(id, parts, ct).ConfigureAwait(false) is { ParentId: { } parent } item && IsTask(item) && shown.Add(parent))
+            if (await ReadAsync(organization, id, parts, ct).ConfigureAwait(false) is { ParentId: { } parent } item && IsTask(item) && shown.Add(parent))
             {
-                await ReadAsync(parent, parts, ct, $"Parent of WI-{id}: ").ConfigureAwait(false);
+                await ReadAsync(organization, parent, parts, ct, $"Parent of WI-{id}: ").ConfigureAwait(false);
             }
         }
 
         return "\n\nLinked work items:\n" + string.Join("\n\n", parts);
     }
 
-    private async Task<WorkItemDetails?> ReadAsync(int id, List<string> parts, CancellationToken ct, string prefix = "")
+    private async Task<WorkItemDetails?> ReadAsync(string? organization, int id, List<string> parts, CancellationToken ct, string prefix = "")
     {
         try
         {
-            if (await workItems!.GetAsync(id, ct).ConfigureAwait(false) is not { } item)
+            if (await workItems!.GetAsync(organization, id, ct).ConfigureAwait(false) is not { } item)
             {
                 parts.Add($"{prefix}WI-{id}: not found.");
                 return null;

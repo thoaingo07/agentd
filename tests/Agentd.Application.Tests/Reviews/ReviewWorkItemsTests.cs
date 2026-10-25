@@ -28,7 +28,7 @@ public sealed class ReviewWorkItemsTests
         Item(5618, "Task", "Deploy the worker", parent: 5600);
         Item(5600, "User Story", "Deploy to AKS", ac: "- test deploys on merge to develop");
 
-        var context = await new ReviewWorkItems(_items).ContextAsync([5617, 5618], default);
+        var context = await new ReviewWorkItems(_items).ContextAsync(null, [5617, 5618], default);
 
         StringAssert.Contains(context, "WI-5617 (Task) \"Deploy the API\" (Active)\nAcceptance criteria:\nHelm chart for the API");
         StringAssert.Contains(context, "Parent of WI-5617: WI-5600 (User Story) \"Deploy to AKS\" (Active)\nAcceptance criteria:\n- test deploys on merge to develop");
@@ -43,7 +43,7 @@ public sealed class ReviewWorkItemsTests
         Item(5600, "User Story", "Deploy to AKS", parent: 5000);
         Item(5000, "Feature", "Platform");
 
-        var context = await new ReviewWorkItems(_items).ContextAsync([5617, 5600], default);
+        var context = await new ReviewWorkItems(_items).ContextAsync(null, [5617, 5600], default);
 
         Assert.DoesNotContain("Parent of", context);
         Assert.DoesNotContain("WI-5000", context, "only a task's parent");
@@ -52,9 +52,9 @@ public sealed class ReviewWorkItemsTests
     [TestMethod]
     public async Task Missing_unreadable_or_no_work_items_are_said_plainly()
     {
-        var none = await new ReviewWorkItems(_items).ContextAsync([], default);
-        var noSource = await new ReviewWorkItems().ContextAsync([5617], default);
-        var missing = await new ReviewWorkItems(_items).ContextAsync([1, 2, 3, 4], default);
+        var none = await new ReviewWorkItems(_items).ContextAsync(null, [], default);
+        var noSource = await new ReviewWorkItems().ContextAsync(null, [5617], default);
+        var missing = await new ReviewWorkItems(_items).ContextAsync(null, [1, 2, 3, 4], default);
 
         StringAssert.Contains(none, "Linked work items: none");
         StringAssert.Contains(noSource, "Linked work items: none");

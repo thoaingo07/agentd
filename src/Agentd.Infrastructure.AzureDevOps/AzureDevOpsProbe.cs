@@ -1,4 +1,5 @@
 using Agentd.Application.Jobs;
+using Agentd.Application.Ports;
 using Agentd.Application.Setup;
 using Microsoft.Extensions.Options;
 
@@ -25,7 +26,7 @@ public sealed class AzureDevOpsProbe(Func<HttpMessageHandler>? primary = null, I
         return await RunAsync(connection, async http =>
         {
             var waiting = await new AzureDevOpsWorkItemSource(http, Options.Create(options))
-                .QueryTaggedAsync(jobs.Tag, jobs.ClaimTag, [.. jobs.States], cancellationToken).ConfigureAwait(false);
+                .QueryTaggedAsync(new WorkItemScope(connection.Organization, connection.Project), jobs.Tag, jobs.ClaimTag, [.. jobs.States], cancellationToken).ConfigureAwait(false);
             return new StepCheck(true, $"Signed in to {connection.Organization}/{connection.Project}. {waiting.Count} work item(s) tagged '{jobs.Tag}' are waiting.");
         }, "check the organization and project names", cancellationToken).ConfigureAwait(false);
     }

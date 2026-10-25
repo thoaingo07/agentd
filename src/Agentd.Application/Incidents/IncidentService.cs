@@ -122,7 +122,7 @@ public sealed partial class IncidentService(
         {
             var title = $"[{incident.App}] {incident.Title}" + (string.IsNullOrWhiteSpace(incident.Operation) ? string.Empty : $" in {incident.Operation}");
             created = await workItems.CreateAsync(new NewWorkItem("Bug", title.Length <= 250 ? title : title[..249] + "…", ReproSteps(app, incident, author), null,
-                [jobs.Value.Tag, match, "incident"], null, null, repo.MatchAreaPaths.Count > 0 ? repo.MatchAreaPaths[0] : null), ct).ConfigureAwait(false);
+                [jobs.Value.Tag, match, "incident"], null, null, repo.MatchAreaPaths.Count > 0 ? repo.MatchAreaPaths[0] : null, repo.AzureDevOps.Organization, repo.AzureDevOps.Project), ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

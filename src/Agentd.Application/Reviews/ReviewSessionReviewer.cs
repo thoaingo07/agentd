@@ -150,7 +150,7 @@ public sealed partial class ReviewSessionReviewer(
         var linked = session is { PullRequestId: { } pr } && pullRequests is not null
             ? (await pullRequests.GetAsync(repo, pr, ct).ConfigureAwait(false))?.WorkItems ?? []
             : [];
-        return await new ReviewWorkItems(workItems).ContextAsync(linked.Count > 0 ? linked : ReviewWorkItems.FromBranch(session.HeadRef), ct).ConfigureAwait(false);
+        return await new ReviewWorkItems(workItems).ContextAsync(repo.AzureDevOps.Organization, linked.Count > 0 ? linked : ReviewWorkItems.FromBranch(session.HeadRef), ct).ConfigureAwait(false);
     }
 
     /// <summary>What to review: the pinned change, compared like a PR with its target (the review rules' frame).</summary>

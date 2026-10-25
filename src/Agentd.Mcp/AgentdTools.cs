@@ -151,7 +151,7 @@ public sealed class AgentdTools(
     {
         var job = await jobs.GetAsync(CurrentJob(), cancellationToken).ConfigureAwait(false)
             ?? throw new McpException("Your job no longer exists.");
-        var item = await workItems.GetAsync(job.WorkItemId.Value, cancellationToken).ConfigureAwait(false)
+        var item = await workItems.GetAsync(job.WorkItemOrg, job.WorkItemId.Value, cancellationToken).ConfigureAwait(false)
             ?? throw new McpException($"Work item {job.WorkItemId} no longer exists.");
 
         var sb = new StringBuilder();

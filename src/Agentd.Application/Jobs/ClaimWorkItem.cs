@@ -12,15 +12,17 @@ namespace Agentd.Application.Jobs;
 /// <summary>
 /// Claim a work item and queue a job for it. <paramref name="Force"/> is used by <c>agentd run</c>;
 /// <paramref name="Repository"/> (<c>--repo</c>) picks a registered repository instead of matching.
+/// <paramref name="Organization"/> is the work item's (a number is unique only within one): null is the chosen repository's,
+/// else the configured organization. It matches only repositories in that organization.
 /// </summary>
-public sealed record ClaimWorkItem(WorkItemId WorkItemId, bool Force = false, RepositoryName? Repository = null);
+public sealed record ClaimWorkItem(WorkItemId WorkItemId, bool Force = false, RepositoryName? Repository = null, string? Organization = null);
 
 /// <summary>Remembers work items already told "no repository matches", so polling doesn't repeat the comment.</summary>
 public sealed class NoMatchNotices
 {
-    private readonly ConcurrentDictionary<int, byte> _notified = new();
+    private readonly ConcurrentDictionary<(string, int), byte> _notified = new();
 
-    public bool TryMark(WorkItemId id) => _notified.TryAdd(id.Value, 0);
+    public bool TryMark(string? organization, WorkItemId id) => _notified.TryAdd((organization?.ToUpperInvariant() ?? string.Empty, id.Value), 0);
 }
 
 public sealed class ClaimWorkItemHandler(
@@ -36,26 +38,27 @@ public sealed class ClaimWorkItemHandler(
     public async Task<Result<JobId>> Handle(ClaimWorkItem command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var item = await workItems.GetAsync(command.WorkItemId.Value, cancellationToken).ConfigureAwait(false);
+        Domain.Repositories.Repository? chosen = null;
+        if (command.Repository is { } name && (chosen = await repositories.GetAsync(name, cancellationToken).ConfigureAwait(false)) is null)
+        {
+            return DomainError.NotFound($"Repository '{name}'");
+        }
+
+        var org = string.IsNullOrWhiteSpace(command.Organization) ? chosen?.AzureDevOps.Organization ?? (workItems.Scopes is [var first, ..] ? first.Organization : null) : command.Organization.Trim();
+        if (chosen is not null && !InOrganization(chosen, org))
+        {
+            return DomainError.Validation($"Repository '{chosen.Name}' is in the organization {chosen.AzureDevOps.Organization}, not {org}: a work item can only go to a repository in its own organization.");
+        }
+
+        var item = await workItems.GetAsync(org, command.WorkItemId.Value, cancellationToken).ConfigureAwait(false);
         if (item is null)
         {
-            return DomainError.NotFound($"Work item {command.WorkItemId}");
+            return DomainError.NotFound($"Work item {command.WorkItemId}{(org is null ? string.Empty : $" in {org}")}");
         }
 
-        RepositoryMatch match;
-        if (command.Repository is { } chosen)
-        {
-            if (await repositories.GetAsync(chosen, cancellationToken).ConfigureAwait(false) is not { } repo)
-            {
-                return DomainError.NotFound($"Repository '{chosen}'");
-            }
-
-            match = new RepositoryMatch.Matched(repo);
-        }
-        else
-        {
-            match = RepositoryMatcher.Match(await repositories.ListAsync(cancellationToken).ConfigureAwait(false), item);
-        }
+        var match = chosen is not null
+            ? new RepositoryMatch.Matched(chosen)
+            : RepositoryMatcher.Match([.. (await repositories.ListAsync(cancellationToken).ConfigureAwait(false)).Where(r => InOrganization(r, org))], item);
 
         switch (match)
         {
@@ -70,7 +73,7 @@ public sealed class ClaimWorkItemHandler(
                 var assignee = onBehalf is null ? null : await onBehalf.ResolveAsync(item.AssignedToId, item.AssignedTo, null, cancellationToken).ConfigureAwait(false);
                 using (actor?.Begin(assignee))
                 {
-                    if (!await workItems.TryClaimAsync(item.Id, item.Rev, options.Value.ClaimTag, cancellationToken).ConfigureAwait(false))
+                    if (!await workItems.TryClaimAsync(org, item.Id, item.Rev, options.Value.ClaimTag, cancellationToken).ConfigureAwait(false))
                     {
                         return DomainError.Conflict($"Work item {item.Id} changed while claiming it; will retry on the next poll.");
                     }
@@ -82,18 +85,18 @@ public sealed class ClaimWorkItemHandler(
                         return added.Error;
                     }
 
-                    await workItems.AddCommentAsync(item.Id, $"agentd picked this up (job #{job.Id}, repository `{repository.Name}`).", cancellationToken).ConfigureAwait(false);
+                    await workItems.AddCommentAsync(org, item.Id, $"agentd picked this up (job #{job.Id}, repository `{repository.Name}`).", cancellationToken).ConfigureAwait(false);
                     return job.Id;
                 }
 
             case RepositoryMatch.Ambiguous { Candidates: var candidates }:
-                await NotifyOnceAsync(command.WorkItemId, $"agentd: several repositories match this item ({string.Join(", ", candidates)}). Add a `repo:<name>` tag to choose one.", cancellationToken).ConfigureAwait(false);
+                await NotifyOnceAsync(org, command.WorkItemId, $"agentd: several repositories match this item ({string.Join(", ", candidates)}). Add a `repo:<name>` tag to choose one.", cancellationToken).ConfigureAwait(false);
                 return DomainError.Validation($"Work item {item.Id} matches several repositories: {string.Join(", ", candidates)}.");
 
             default:
-                var known = (await repositories.ListAsync(cancellationToken).ConfigureAwait(false)).Select(r => r.Name.Value).ToList();
+                var known = (await repositories.ListAsync(cancellationToken).ConfigureAwait(false)).Where(r => InOrganization(r, org)).Select(r => r.Name.Value).ToList();
                 var message = NoMatchMessage(item.Tags, known);
-                await NotifyOnceAsync(command.WorkItemId, message, cancellationToken).ConfigureAwait(false);
+                await NotifyOnceAsync(org, command.WorkItemId, message, cancellationToken).ConfigureAwait(false);
                 return new DomainError("not_found", message.Replace("agentd: ", string.Empty, StringComparison.Ordinal));
         }
     }
@@ -108,11 +111,15 @@ public sealed class ClaimWorkItemHandler(
             : $"agentd: this item is tagged `{tag}`, but agentd doesn't know that repository (registered: {registered}). An admin can add it with `!repo add <clone url> --name {tag[5..]}` in chat, or `agentd repo add` on the server.";
     }
 
-    private async Task NotifyOnceAsync(WorkItemId id, string text, CancellationToken ct)
+    private async Task NotifyOnceAsync(string? organization, WorkItemId id, string text, CancellationToken ct)
     {
-        if (notices.TryMark(id))
+        if (notices.TryMark(organization, id))
         {
-            await workItems.AddCommentAsync(id.Value, text, ct).ConfigureAwait(false);
+            await workItems.AddCommentAsync(organization, id.Value, text, ct).ConfigureAwait(false);
         }
     }
+
+    /// <summary>The repository is in <paramref name="organization"/> (any, when it isn't known).</summary>
+    private static bool InOrganization(Domain.Repositories.Repository repository, string? organization) =>
+        organization is null || string.Equals(repository.AzureDevOps.Organization, organization, StringComparison.OrdinalIgnoreCase);
 }

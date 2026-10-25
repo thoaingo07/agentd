@@ -52,7 +52,7 @@ public sealed class PublishPullRequestHandler(
 
         // Everything below for the job (the PR, its replies, the work item's comments) goes under the work item's Assigned To
         // when they've connected their Azure DevOps; otherwise agentd's own, said once in the thread.
-        var assignee = onBehalf is null || await workItems.GetAsync(job.WorkItemId.Value, cancellationToken).ConfigureAwait(false) is not { } item
+        var assignee = onBehalf is null || await workItems.GetAsync(job.WorkItemOrg, job.WorkItemId.Value, cancellationToken).ConfigureAwait(false) is not { } item
             ? null
             : await onBehalf.ResolveAsync(item.AssignedToId, item.AssignedTo, job.Id, cancellationToken).ConfigureAwait(false);
         using var asAssignee = actor?.Begin(assignee);
@@ -81,7 +81,7 @@ public sealed class PublishPullRequestHandler(
 
             if (!await worktrees.HasCommitsAheadAsync(repository, worktree, cancellationToken).ConfigureAwait(false))
             {
-                await workItems.AddCommentAsync(job.WorkItemId.Value, "agentd: the agent finished without committing any changes, so no pull request was opened.", cancellationToken).ConfigureAwait(false);
+                await workItems.AddCommentAsync(job.WorkItemOrg, job.WorkItemId.Value, "agentd: the agent finished without committing any changes, so no pull request was opened.", cancellationToken).ConfigureAwait(false);
                 return await FailAsync(job, "The agent finished without committing any changes.", cancellationToken).ConfigureAwait(false);
             }
 
@@ -173,11 +173,11 @@ public sealed class PublishPullRequestHandler(
     private async Task CommentOnceAsync(Job job, PullRequestRef pr, CancellationToken ct)
     {
         // Idempotent: a retried publish must not comment twice.
-        var item = await workItems.GetAsync(job.WorkItemId.Value, ct).ConfigureAwait(false);
+        var item = await workItems.GetAsync(job.WorkItemOrg, job.WorkItemId.Value, ct).ConfigureAwait(false);
         var url = pr.Url.ToString();
         if (item is null || !item.Comments.Any(c => c.Text.Contains(url, StringComparison.Ordinal)))
         {
-            await workItems.AddCommentAsync(job.WorkItemId.Value, $"agentd opened pull request !{pr.Id}: {url}", ct).ConfigureAwait(false);
+            await workItems.AddCommentAsync(job.WorkItemOrg, job.WorkItemId.Value, $"agentd opened pull request !{pr.Id}: {url}", ct).ConfigureAwait(false);
         }
     }
 
