@@ -435,8 +435,8 @@ then signs in with the organization's reviewer account and never with agentd's o
 posting under another name. A person's delegated token (`AdoActor`) never applies inside it. `IReviewerAccounts` lists the
 organizations with one and learns who each is (`connectionData`, as it), which is how agentd finds the PRs it's added to.
 
-**Built so far (PR R1):** the settings, the scope, `TestReviewerAsync` (Settings, "signed in to ermsystem as …") and a
-`agentd doctor` line per account. Next: the Settings form (R1b); polling each organization for active PRs the account is
+**Built so far:** the settings, the scope, `TestReviewerAsync` and a `agentd doctor` line per account (R1, #241); the
+Settings form: Azure DevOps → Other organizations → **A reviewer account**, with **Test the reviewer account** (R1b). Next: polling each organization for active PRs the account is
 a reviewer on, reviewing each as a review session and posting the findings as its threads, its vote "waiting for author"
 on blockers and never "approved" (R2); continuous reviewing of new pushes after 5 quiet minutes, re-checking open findings,
 resolving fixed threads, answering replies and a final summary (R3).

@@ -228,7 +228,7 @@ describe('steps', () => {
     await form.trigger('submit')
     await flushPromises()
 
-    const sent = { name: 'contoso', auth: 'ServicePrincipal', pat: null, clientSecret: 'contoso-SECRET', tenantId: '33333333-3333-3333-3333-333333333333', clientId: '44444444-4444-4444-4444-444444444444', projects: ['Shop', 'Ops'] }
+    const sent = { name: 'contoso', auth: 'ServicePrincipal', pat: null, clientSecret: 'contoso-SECRET', tenantId: '33333333-3333-3333-3333-333333333333', clientId: '44444444-4444-4444-4444-444444444444', projects: ['Shop', 'Ops'], reviewer: null }
     expect(calls.find((c) => c.method === 'POST' && c.path === '/api/setup/azure-devops/organizations/test')?.body).toEqual(sent)
     expect(calls.find((c) => c.method === 'PUT' && c.path === '/api/setup/azure-devops/organizations')?.body).toEqual(sent)
     expect(step.find('form').exists()).toBe(false)
@@ -240,6 +240,33 @@ describe('steps', () => {
     await step.findAll('button').find((b) => b.text() === 'Remove')!.trigger('click')
     await flushPromises()
     expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/setup/azure-devops/organizations/contoso')).toBe(true)
+  })
+
+  it('azure devops: the default organization gets a reviewer account, tested and saved with a write-only secret', async () => {
+    routes['PUT /api/setup/azure-devops/organizations'] = json({ restartRequired: true })
+    routes['POST /api/setup/azure-devops/organizations/reviewer/test'] = json({ ok: true, message: 'Signed in to myorg as agentd-reviewer.', fix: null })
+    const step = mount(AzureDevOpsStep, { global: { plugins: [router()] } })
+    await flushPromises()
+
+    await step.findAll('button').find((b) => b.text() === 'Add an organization')!.trigger('click')
+    const form = step.get('form')
+    await form.get('input[placeholder^="contoso"]').setValue('myorg')
+    await form.get('select').setValue('Default')
+    await form.get('input[type="checkbox"]').setValue(true)
+    const field = (label: string) => form.findAll('label').find((l) => l.text().startsWith(label))!.get('input')
+    await field("Reviewer's directory").setValue('33333333-3333-3333-3333-333333333333')
+    await field("Reviewer's application").setValue('55555555-5555-5555-5555-555555555555')
+    await form.get('input[type="password"]').setValue('reviewer-SECRET')
+    await form.findAll('button').find((b) => b.text() === 'Test the reviewer account')!.trigger('click')
+    await flushPromises()
+    expect(step.text()).toContain('Signed in to myorg as agentd-reviewer.')
+    await form.trigger('submit')
+    await flushPromises()
+
+    const reviewer = { tenantId: '33333333-3333-3333-3333-333333333333', clientId: '55555555-5555-5555-5555-555555555555', clientSecret: 'reviewer-SECRET' }
+    expect(calls.find((c) => c.path === '/api/setup/azure-devops/organizations/reviewer/test')?.body).toMatchObject({ name: 'myorg', auth: 'Default', reviewer })
+    expect(calls.find((c) => c.method === 'PUT' && c.path === '/api/setup/azure-devops/organizations')?.body).toMatchObject({ name: 'myorg', auth: 'Default', projects: [], reviewer })
+    expect(JSON.stringify(useSetupStore().$state)).not.toContain('SECRET')
   })
 
   it('git: over HTTPS it says no SSH key is needed', async () => {
