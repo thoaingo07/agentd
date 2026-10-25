@@ -3840,6 +3840,138 @@
         }
       }
     },
+    "/api/setup/azure-devops/organizations": {
+      "put": {
+        "tags": [
+          "Agentd.Host"
+        ],
+        "operationId": "SaveSetupAzureDevOpsOrganization",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OrganizationRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveResultVm"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/setup/azure-devops/organizations/{name}": {
+      "delete": {
+        "tags": [
+          "Agentd.Host"
+        ],
+        "operationId": "RemoveSetupAzureDevOpsOrganization",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveResultVm"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/setup/azure-devops/organizations/test": {
+      "post": {
+        "tags": [
+          "Agentd.Host"
+        ],
+        "operationId": "TestSetupAzureDevOpsOrganization",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OrganizationRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepCheckVm"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/setup/git-key": {
       "get": {
         "tags": [
@@ -5142,7 +5274,8 @@
           "pat",
           "tenantId",
           "clientId",
-          "clientSecret"
+          "clientSecret",
+          "organizations"
         ],
         "type": "object",
         "properties": {
@@ -5178,9 +5311,15 @@
           },
           "clientSecret": {
             "$ref": "#/components/schemas/SecretStatusVm"
+          },
+          "organizations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationVm"
+            }
           }
         },
-        "description": "\u0060Auth\u0060 is \u0060Pat\u0060, \u0060AzCli\u0060, \u0060Entra\u0060 or \u0060ServicePrincipal\u0060 (tenant and client ids; the client secret as a status only)."
+        "description": "\u0060Auth\u0060 is \u0060Pat\u0060, \u0060AzCli\u0060, \u0060Entra\u0060 or \u0060ServicePrincipal\u0060 (tenant and client ids; the client secret as a\nstatus only). \u0060Organizations\u0060 are those with their own sign-in; the others use this one."
       },
       "ChatDetailVm": {
         "required": [
@@ -7515,6 +7654,100 @@
           }
         },
         "description": "The registered repositories\u0027 active PRs, newest first; \u0060failed\u0060: repositories that couldn\u0027t be read."
+      },
+      "OrganizationRequest": {
+        "required": [
+          "name",
+          "auth",
+          "tenantId",
+          "clientId",
+          "pat",
+          "clientSecret"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The organization\u0027s name or URL."
+          },
+          "auth": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "\u0060Pat\u0060, \u0060AzCli\u0060, \u0060Entra\u0060 or \u0060ServicePrincipal\u0060."
+          },
+          "tenantId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The service principal\u0027s (or Entra sign-in\u0027s) directory."
+          },
+          "clientId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The service principal\u0027s application (client) id."
+          },
+          "pat": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A new token; empty keeps the stored one."
+          },
+          "clientSecret": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A new client secret; empty keeps the stored one."
+          }
+        },
+        "description": "An organization\u0027s own sign-in. An empty \u0060Pat\u0060 or \u0060ClientSecret\u0060 keeps the saved one."
+      },
+      "OrganizationVm": {
+        "required": [
+          "name",
+          "auth",
+          "tenantId",
+          "clientId",
+          "pat",
+          "clientSecret"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "auth": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clientId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pat": {
+            "$ref": "#/components/schemas/SecretStatusVm"
+          },
+          "clientSecret": {
+            "$ref": "#/components/schemas/SecretStatusVm"
+          }
+        },
+        "description": "An organization\u0027s own sign-in: \u0060Auth\u0060 as above; the PAT and client secret as statuses only."
       },
       "PermissionAnswerRequest": {
         "required": [

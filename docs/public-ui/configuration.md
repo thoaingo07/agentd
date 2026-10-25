@@ -33,7 +33,9 @@ secrets (`agentd daemon restart`).
 An organization that signs in differently (another tenant's service principal, its own PAT) gets an entry under
 `AzureDevOps:Organizations:<org>`, with the same `Auth`, `TenantId`, `ClientId` and secret (`Pat` or `ClientSecret`);
 every other organization uses the settings above. Each call names its organization in the URL, so a repository's work,
-PRs, builds and git all use its organization's sign-in, and `agentd doctor` checks each entry:
+PRs, builds and git all use its organization's sign-in, and `agentd doctor` checks each entry. Settings → Azure DevOps →
+**Other organizations** adds, tests (it signs in to that organization and says as whom), changes and removes them, with the
+secret write-only:
 
 ```jsonc
 "AzureDevOps": {

@@ -89,6 +89,10 @@ public interface IAzureDevOpsProbe
 {
     /// <summary>The daemon's own WIQL query (work items tagged and waiting, per <paramref name="jobs"/>).</summary>
     Task<StepCheck> TestAsync(AzureDevOpsConnection connection, Jobs.JobOptions jobs, CancellationToken cancellationToken);
+
+    /// <summary>Signs in to the organization alone (no project): who Azure DevOps says the sign-in is there.</summary>
+    Task<StepCheck> TestSignInAsync(AzureDevOpsConnection connection, CancellationToken cancellationToken) =>
+        Task.FromResult(new StepCheck(false, "This probe can't test an organization's sign-in.", null));
 }
 
 /// <summary>agentd's own SSH key for git: the public half and its SHA256 fingerprint (the private key never leaves the server).</summary>

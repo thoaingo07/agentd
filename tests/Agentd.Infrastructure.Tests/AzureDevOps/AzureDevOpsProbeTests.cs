@@ -96,6 +96,23 @@ public sealed class AzureDevOpsProbeTests : IDisposable
     }
 
     [TestMethod]
+    public async Task An_organizations_own_sign_in_is_tested_on_the_organization_alone_and_says_who_it_is()
+    {
+        _ado.On(HttpMethod.Get, "/contoso/_apis/connectionData", HttpStatusCode.OK, """{"authenticatedUser":{"providerDisplayName":"agentd-contoso"}}""");
+        var app = new ServicePrincipal("11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", "app-SECRET");
+        var probe = new AzureDevOpsProbe(() => _ado, new FixedAuth(), _ => new BearerAuth("from-contoso-app"));
+
+        var ok = await probe.TestSignInAsync(new AzureDevOpsConnection("contoso", string.Empty, false, null, app), CancellationToken.None);
+        _ado.On(HttpMethod.Get, "/contoso/_apis/connectionData", HttpStatusCode.Unauthorized);
+        var refused = await probe.TestSignInAsync(new AzureDevOpsConnection("contoso", string.Empty, false, null, app), CancellationToken.None);
+
+        Assert.AreEqual((true, "Signed in to contoso as agentd-contoso."), (ok.Ok, ok.Message));
+        Assert.AreEqual("Bearer from-contoso-app", _ado.Requests[0].Auth);
+        Assert.IsFalse(refused.Ok);
+        Assert.Contains("added to the organization", refused.Fix!);
+    }
+
+    [TestMethod]
     public async Task A_service_principal_without_its_settings_fails_on_use_and_says_what_to_set()
     {
         var auth = AzCliAuthProvider.ForServicePrincipal("tenant", "  ", "secret");
