@@ -259,8 +259,30 @@ public interface IPullRequestService
     /// <summary>Replaces the text of a thread's first comment (agentd's own); prefixed with <see cref="PullRequestComment.AgentdMarker"/>.</summary>
     Task UpdateThreadTextAsync(Repository repository, int pullRequestId, int threadId, string text, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The organization's active PRs that list <paramref name="reviewerId"/> as a reviewer (a person added agentd's reviewer
+    /// account to them), across its projects and repositories.
+    /// </summary>
+    Task<IReadOnlyList<ReviewRequest>> ListReviewRequestsAsync(string organization, Guid reviewerId, CancellationToken cancellationToken);
+
+    /// <summary>Sets <paramref name="reviewerId"/>'s vote on the PR (<see cref="PullRequestVote"/>).</summary>
+    Task SetVoteAsync(Repository repository, int pullRequestId, Guid reviewerId, PullRequestVote vote, CancellationToken cancellationToken);
+
     /// <summary>Sets a thread's status: <see cref="PullRequestThreadStatus"/> (fixed: resolved; closed: won't fix).</summary>
     Task SetThreadStatusAsync(Repository repository, int pullRequestId, int threadId, PullRequestThreadStatus status, CancellationToken cancellationToken);
+}
+
+/// <summary>A PR agentd's reviewer account was added to: where it is (the repository by its Azure DevOps project and name) and its head.</summary>
+public sealed record ReviewRequest(string Organization, string Project, string Repository, int PullRequestId, string Title, string? SourceCommit, bool IsDraft);
+
+/// <summary>The votes agentd's reviewer account gives: it never approves.</summary>
+public enum PullRequestVote
+{
+    /// <summary>No vote: nothing blocking (or nothing open any more).</summary>
+    None = 0,
+
+    /// <summary>Waiting for the author: a blocker is open.</summary>
+    WaitingForAuthor = -5,
 }
 
 /// <summary>The thread statuses agentd sets on its own review threads.</summary>

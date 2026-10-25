@@ -25,7 +25,8 @@ public sealed class ReviewSessionSend(
     AdoOnBehalf? onBehalf = null,
     AdoActor? actor = null,
     ReviewSessionFixer? fixer = null,
-    IReviewSessionPosts? posts = null)
+    IReviewSessionPosts? posts = null,
+    AdoReviewer? reviewer = null)
 {
     public const string ToPullRequest = "pr";
     public const string AsText = "text";
@@ -74,12 +75,19 @@ public sealed class ReviewSessionSend(
             return DomainError.NotFound($"Repository '{session.Repository}'");
         }
 
-        var person = await PersonAsync(session.CreatedBy, ct).ConfigureAwait(false);
+        // The reviewer account's own reviews go out as it, never as agentd or a person (review-sessions.md §11).
+        var asReviewer = session.CreatedBy == ReviewOnRequest.CreatedBy;
+        if (asReviewer && reviewer is null)
+        {
+            return DomainError.Validation("This review is the reviewer account's, and agentd can't sign in as it here.");
+        }
+
+        var person = asReviewer ? null : await PersonAsync(session.CreatedBy, ct).ConfigureAwait(false);
         var kept = ReviewFeedback.Kept(session.Findings);
         var posted = new List<ReviewFinding>();
         var threads = 0;
         int? mainThread = null;
-        using (actor?.Begin(person))
+        using (asReviewer ? reviewer!.Begin() : actor?.Begin(person))
         {
             try
             {
@@ -122,7 +130,13 @@ public sealed class ReviewSessionSend(
                 .ConfigureAwait(false);
         }
 
-        var url = (await pullRequests.GetAsync(repo, pr, ct).ConfigureAwait(false))?.Url;
+        PullRequestDetails? details;
+        using (asReviewer ? reviewer!.Begin() : null)
+        {
+            details = await pullRequests.GetAsync(repo, pr, ct).ConfigureAwait(false);
+        }
+
+        var url = details?.Url;
         return new ReviewSent(ToPullRequest, null, url, threads, person is not null);
     }
 

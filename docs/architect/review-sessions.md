@@ -440,3 +440,13 @@ Settings form: Azure DevOps → Other organizations → **A reviewer account**, 
 a reviewer on, reviewing each as a review session and posting the findings as its threads, its vote "waiting for author"
 on blockers and never "approved" (R2); continuous reviewing of new pushes after 5 quiet minutes, re-checking open findings,
 resolving fixed threads, answering replies and a final summary (R3).
+
+**Reviewing on request (R2).** `ReviewOnRequest`, on each review monitor pass (2 minutes): for each organization with a
+reviewer account, the active PRs that list it as a reviewer (`searchCriteria.reviewerId`, across the organization's
+projects; drafts wait until they're published). A PR in a registered repository that the account hasn't reviewed yet gets
+a review session (`created_by = agentd-reviewer`, the review step's model), and once it's ready the findings and the main
+message are posted as the account's threads (`ReviewSessionSend` inside the `AdoReviewer` scope; without it, the post is
+refused rather than made as agentd). Its vote is **waiting for the author** (-5) while a blocker is open, else none (0):
+it never approves. The Send is kept, so `ReviewSessionRechecker` re-checks it after each push and each reply, as the
+account, and sets the vote again. A review a restart left unsent is sent on the next pass; a failed one is tried again on
+a new push. A PR in a repository agentd doesn't know is logged once.

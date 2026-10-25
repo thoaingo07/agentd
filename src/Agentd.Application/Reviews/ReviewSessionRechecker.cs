@@ -26,7 +26,9 @@ public sealed partial class ReviewSessionRechecker(
     ILogger<ReviewSessionRechecker>? logger = null,
     IMcpTokenIssuer? tokens = null,
     AdoOnBehalf? onBehalf = null,
-    AdoActor? actor = null)
+    AdoActor? actor = null,
+    AdoReviewer? reviewer = null,
+    IReviewerAccounts? accounts = null)
 {
     private readonly ConcurrentDictionary<long, Task> _running = new();
     private readonly ILogger _logger = logger ?? NullLogger<ReviewSessionRechecker>.Instance;
@@ -108,15 +110,22 @@ public sealed partial class ReviewSessionRechecker(
             return;
         }
 
-        var person = onBehalf is null || actor is null ? null : await onBehalf.ForWebLoginAsync(session.CreatedBy, ct).ConfigureAwait(false);
+        // The reviewer account's reviews are updated as it, and its vote follows the open blockers (review-sessions.md §11).
+        var asReviewer = session.CreatedBy == ReviewOnRequest.CreatedBy && reviewer is not null;
+        var person = asReviewer || onBehalf is null || actor is null ? null : await onBehalf.ForWebLoginAsync(session.CreatedBy, ct).ConfigureAwait(false);
         (ReviewResult Result, int Added) applied;
-        using (actor?.Begin(person))
+        using (asReviewer ? reviewer!.Begin() : actor?.Begin(person))
         {
             applied = await PostedRechecks.ApplyAsync(pullRequests, repo, post.PullRequestId, head, posted, recheck, rechecks: true,
                 ex => LogPostFailed(_logger, ex, session.Id), ct).ConfigureAwait(false);
         }
 
         await posts.UpdateAsync(session.Id, applied.Result, head, Entry(head, applied.Result, applied.Added, null), ct).ConfigureAwait(false);
+        if (asReviewer && accounts is not null)
+        {
+            var who = await accounts.WhoAsync(repo.AzureDevOps.Organization, ct).ConfigureAwait(false);
+            await ReviewOnRequest.VoteAsync(pullRequests, reviewer!, repo, post.PullRequestId, who.Id, applied.Result.Findings, ct).ConfigureAwait(false);
+        }
     }
 
     private static SessionRecheck Entry(string head, ReviewResult result, int added, string? problem) => new(

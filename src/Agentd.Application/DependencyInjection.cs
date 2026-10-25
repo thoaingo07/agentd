@@ -57,6 +57,7 @@ public static class DependencyInjection
         services.AddSingleton<Reviews.ReviewSessionFixer>();
         services.AddSingleton<Reviews.ReviewSessionSend>();
         services.AddSingleton<Reviews.ReviewSessionRechecker>();
+        services.AddSingleton<Reviews.ReviewOnRequest>();
         services.AddSingleton<Artifacts.ArtifactService>();
         services.AddSingleton<Chats.ChatService>();
         services.AddSingleton<Incidents.IncidentMonitor>();

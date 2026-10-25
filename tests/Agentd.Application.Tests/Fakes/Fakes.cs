@@ -544,6 +544,21 @@ internal sealed class FakePullRequests : IPullRequestService
 
     public Dictionary<int, PullRequestThreadStatus> ThreadStatus { get; } = [];
 
+    /// <summary>The PRs each reviewer is on, by organization.</summary>
+    public Dictionary<string, List<ReviewRequest>> ReviewRequests { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<IReadOnlyList<ReviewRequest>> ListReviewRequestsAsync(string organization, Guid reviewerId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ReviewRequest>>([.. ReviewRequests.GetValueOrDefault(organization) ?? []]);
+
+    /// <summary>Each vote set, with whether it ran as the reviewer account.</summary>
+    public List<(int Pr, Guid Reviewer, PullRequestVote Vote)> Votes { get; } = [];
+
+    public Task SetVoteAsync(Repository repository, int pullRequestId, Guid reviewerId, PullRequestVote vote, CancellationToken cancellationToken)
+    {
+        Votes.Add((pullRequestId, reviewerId, vote));
+        return Task.CompletedTask;
+    }
+
     public Task UpdateThreadTextAsync(Repository repository, int pullRequestId, int threadId, string text, CancellationToken cancellationToken)
     {
         Edited[threadId] = text;
