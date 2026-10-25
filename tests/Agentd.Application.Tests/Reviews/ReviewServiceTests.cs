@@ -378,6 +378,25 @@ public sealed class ReviewServiceTests
     }
 
     [TestMethod]
+    public async Task A_review_on_another_provider_keeps_it_for_every_turn()
+    {
+        var jobs = new Agentd.Application.Jobs.JobOptions();
+        jobs.Steps["review"] = new Agentd.Application.Jobs.StepModel { Profile = "deepseek" };
+        var h = new Harness(jobs);
+        h.Agent.Replies.Enqueue(Findings);
+
+        await h.Service.StartAsync(s_discord, "tngo", ["3944"], default);
+        await h.WaitForSentAsync(2);
+        jobs.Steps["review"] = new Agentd.Application.Jobs.StepModel();   // the setting changes; the review keeps its provider
+        await h.Service.HandleMessageAsync(h.Store.Rows[1], "tngo", "why is 1 a problem?", default);
+        await h.WaitForSentAsync(3);
+
+        Assert.AreEqual("deepseek", h.Store.Rows[1].Profile);
+        Assert.AreEqual(("deepseek", "deepseek", true), (h.Agent.Turns[0].Profile, h.Agent.Turns[1].Profile, h.Agent.Turns[1].Resume), "its session lives in that provider's folder");
+        StringAssert.Contains(h.Chat.Opened.Single().Opening.Markdown, "🧠 default model · on deepseek");
+    }
+
+    [TestMethod]
     public async Task A_chat_review_shows_on_the_reviews_page_and_its_findings_and_status_follow_it()
     {
         var h = new Harness(withPage: true);

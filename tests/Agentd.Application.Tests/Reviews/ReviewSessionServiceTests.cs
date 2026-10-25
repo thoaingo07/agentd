@@ -21,7 +21,8 @@ public sealed class ReviewSessionServiceTests
         var session = (await Service().StartAsync(new StartReview("sysmin", Branch: "feature/keyset"), "dev@example.com", default)).Value!;
 
         Assert.AreEqual((ReviewTargets.Branch, "feature/keyset", "develop", "m1", "h1"), (session.Target, session.HeadRef, session.BaseRef, session.BaseCommit, session.HeadCommit));
-        Assert.AreEqual((ReviewSessionStatus.Ready, "dev@example.com", "claude-opus-5-5", "high"), (session.Status, session.CreatedBy, session.Model, session.Effort));
+        Assert.AreEqual((ReviewSessionStatus.Ready, "dev@example.com", "claude-opus-5-5", "high", "deepseek"), (session.Status, session.CreatedBy, session.Model, session.Effort, session.Profile),
+            "the review step's provider, fixed for the whole session");
         CollectionAssert.Contains(_t.Worktrees.Cloned, "sysmin", "fetched first: the latest branches");
         await Service().DiffAsync(session.Id, default);
         Assert.AreEqual(("m1", "h1"), _t.Worktrees.CommitDiffs.Single(), "the diff always uses the pinned commits");
@@ -158,7 +159,7 @@ public sealed class ReviewSessionServiceTests
     private ReviewSessionService Service()
     {
         var jobs = new JobOptions();
-        jobs.Steps[JobSteps.Review] = new StepModel { Model = "claude-opus-5-5", Effort = "High" };
+        jobs.Steps[JobSteps.Review] = new StepModel { Model = "claude-opus-5-5", Effort = "High", Profile = "deepseek" };
         return new(_store, _t.Registry, _t.Worktrees, _t.PullRequests, Options.Create(jobs));
     }
 
@@ -171,10 +172,10 @@ public sealed class ReviewSessionServiceTests
 
         public Dictionary<long, ReviewSession> Sessions { get; } = [];
 
-        public Task<long> InsertAsync(string repository, string target, int? pullRequestId, string? headRef, string? baseRef, string createdBy, string? model, string? effort, CancellationToken cancellationToken)
+        public Task<long> InsertAsync(string repository, string target, int? pullRequestId, string? headRef, string? baseRef, string createdBy, string? model, string? effort, string? profile, CancellationToken cancellationToken)
         {
             var id = ++_next;
-            Sessions[id] = new ReviewSession(id, repository, target, pullRequestId, headRef, baseRef, null, null, ReviewSessionStatus.Reviewing, null, model, effort, null, [], null, null, createdBy, null, default, default);
+            Sessions[id] = new ReviewSession(id, repository, target, pullRequestId, headRef, baseRef, null, null, ReviewSessionStatus.Reviewing, null, model, effort, null, [], null, null, createdBy, null, default, default, Profile: profile);
             return Task.FromResult(id);
         }
 

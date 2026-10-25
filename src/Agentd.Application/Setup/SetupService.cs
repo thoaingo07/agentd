@@ -754,7 +754,7 @@ public sealed class SetupService(
 
             if (Blank(s.Profile) is { } profile)
             {
-                if (step is Jobs.JobSteps.Review or Jobs.JobSteps.Chat)
+                if (step is Jobs.JobSteps.Chat)
                 {
                     return DomainError.Validation($"The {step} step runs on Claude for now: leave its provider empty.");
                 }

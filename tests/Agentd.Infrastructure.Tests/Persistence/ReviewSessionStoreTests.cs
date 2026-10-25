@@ -17,7 +17,7 @@ public sealed class ReviewSessionStoreTests
         await using var db = await Database.CreateMigratedAsync("review_sessions_round_trip");
         var store = new ReviewSessionStore(db);
 
-        var id = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/keyset", "develop", "dev@example.com", "claude-opus-5-5", "high", default);
+        var id = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/keyset", "develop", "dev@example.com", "claude-opus-5-5", "high", null, default);
         await store.PinAsync(id, "a1b2c3d", "f9e8d7c", "/wt/sysmin/review-1", default);
         var first = await store.AddFindingsAsync(id, [Finding(1)], null, default);
         var second = await store.AddFindingsAsync(id, [Finding(2, "performance"), Finding(3)], "One real bug.", default);
@@ -40,15 +40,15 @@ public sealed class ReviewSessionStoreTests
         await using var db = await Database.CreateMigratedAsync("review_sessions_chat");
         var store = new ReviewSessionStore(db);
         var chat = await new ReviewStore(db).InsertAsync("sysmin", 3944, "Deploy", "Kelvin", ProviderKey.From("discord"), "t1", "g1", default);
-        var id = await store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/deploy", "develop", "Kelvin", null, null, default);
-        var branch = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/x", "develop", "Nam", null, null, default);
-        var mine = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/y", "develop", "dev@example.com", null, null, default);
-        await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/z", "develop", "someone@else", null, null, default);
+        var id = await store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/deploy", "develop", "Kelvin", null, null, null, default);
+        var branch = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/x", "develop", "Nam", null, null, null, default);
+        var mine = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/y", "develop", "dev@example.com", null, null, null, default);
+        await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/z", "develop", "someone@else", null, null, null, default);
         var link = new Uri("https://discord.com/channels/g1/t1");
 
         await store.LinkChatAsync(id, link, chat, default);
         await store.LinkChatAsync(branch, new Uri("https://discord.com/channels/g1/c1"), null, default);
-        var second = await store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/deploy", "develop", "Kelvin", null, null, default);
+        var second = await store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/deploy", "develop", "Kelvin", null, null, null, default);
         var twice = await Assert.ThrowsAsync<PostgresException>(() => store.LinkChatAsync(second, link, chat, default));
 
         var found = (await store.FindByPullRequestReviewAsync(chat, default))!;
@@ -64,7 +64,7 @@ public sealed class ReviewSessionStoreTests
     {
         await using var db = await Database.CreateMigratedAsync("review_sessions_set_findings");
         var store = new ReviewSessionStore(db);
-        var id = await store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, null, null, "Kelvin", null, null, default);
+        var id = await store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, null, null, "Kelvin", null, null, null, default);
         await store.SetFindingsAsync(id, [Finding(1), Finding(2)], "Two.", default);
 
         var none = await store.SetFindingsAsync(id, [], "Nothing left.", default);
@@ -82,7 +82,7 @@ public sealed class ReviewSessionStoreTests
     {
         await using var db = await Database.CreateMigratedAsync("review_sessions_set_findings_order");
         var store = new ReviewSessionStore(db);
-        var id = await store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, null, null, "Kelvin", null, null, default);
+        var id = await store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, null, null, "Kelvin", null, null, null, default);
         await store.SetFindingsAsync(id, [Finding(1), Finding(2), Finding(3)], "Three.", default);
         await store.DecideAsync(id, 0, FindingDecisions.Dropped, null, default);
         await store.DecideAsync(id, 2, FindingDecisions.Edited, "say it plainly", default);
@@ -101,7 +101,7 @@ public sealed class ReviewSessionStoreTests
     {
         await using var db = await Database.CreateMigratedAsync("review_sessions_set_findings_parallel");
         var store = new ReviewSessionStore(db);
-        var id = await store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, null, null, "Kelvin", null, null, default);
+        var id = await store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, null, null, "Kelvin", null, null, null, default);
 
         var counts = await Task.WhenAll(Enumerable.Range(1, 8).Select(n => Task.Run(() =>
             store.SetFindingsAsync(id, [.. Enumerable.Range(1, n).Select(i => Finding((n * 10) + i))], $"set {n}", default))));
@@ -118,7 +118,7 @@ public sealed class ReviewSessionStoreTests
     {
         await using var db = await Database.CreateMigratedAsync("review_sessions_guide");
         var store = new ReviewSessionStore(db);
-        var id = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/x", "develop", "dev@example.com", null, null, default);
+        var id = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/x", "develop", "dev@example.com", null, null, null, default);
         Assert.IsNull((await store.GetAsync(id, default))!.Guide, "none until the reviewer writes one");
         var guide = new ReviewGuide("Pages by key.", [new GuideChapter("Keyset paging", "The heart.", [new GuideFile("src/Sync.cs", "Pages by key.")])],
             [new GuideNote("src/Sync.cs", 41, "The cursor.")], [new GuideSuggestion(null, null, "Configurable chunk size", null, "From options.")]);
@@ -140,7 +140,7 @@ public sealed class ReviewSessionStoreTests
     {
         await using var db = await Database.CreateMigratedAsync("review_sessions_decisions");
         var store = new ReviewSessionStore(db);
-        var id = await store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, null, null, "dev@example.com", null, null, default);
+        var id = await store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, null, null, "dev@example.com", null, null, null, default);
         await store.AddFindingsAsync(id, [.. Enumerable.Range(1, 12).Select(n => Finding(n))], null, default);
 
         // Twelve people's clicks at once, each on its own finding, each with its own connection.
@@ -169,8 +169,8 @@ public sealed class ReviewSessionStoreTests
     {
         await using var db = await Database.CreateMigratedAsync("review_sessions_comments");
         var store = new ReviewSessionStore(db);
-        var id = await store.InsertAsync("sysmin", ReviewTargets.Range, null, "f9e8d7c", "a1b2c3d", "dev@example.com", null, null, default);
-        var other = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "x", "develop", "dev@example.com", null, null, default);
+        var id = await store.InsertAsync("sysmin", ReviewTargets.Range, null, "f9e8d7c", "a1b2c3d", "dev@example.com", null, null, null, default);
+        var other = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "x", "develop", "dev@example.com", null, null, null, default);
 
         await Task.WhenAll(Enumerable.Range(0, 10).Select(i => Task.Run(() => store.AddCommentAsync(id, "src/A.cs", i, i + 2, $"note {i}", "dev@example.com", default))));
         var whole = await store.AddCommentAsync(id, null, null, null, "overall fine", "lead@example.com", default);
@@ -194,8 +194,8 @@ public sealed class ReviewSessionStoreTests
     {
         await using var db = await Database.CreateMigratedAsync("review_session_brief");
         var store = new ReviewSessionStore(db);
-        var id = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "x", "develop", "dev@example.com", "sonnet", "low", default);
-        var plain = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "y", "develop", "dev@example.com", null, null, default);
+        var id = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "x", "develop", "dev@example.com", "sonnet", "low", null, default);
+        var plain = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "y", "develop", "dev@example.com", null, null, null, default);
 
         await store.SetBriefAsync(id, "security, tests", "the paging change matters most", default);
 
@@ -210,8 +210,8 @@ public sealed class ReviewSessionStoreTests
     {
         await using var db = await Database.CreateMigratedAsync("review_comment_update");
         var store = new ReviewSessionStore(db);
-        var id = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "x", "develop", "dev@example.com", null, null, default);
-        var other = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "y", "develop", "dev@example.com", null, null, default);
+        var id = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "x", "develop", "dev@example.com", null, null, null, default);
+        var other = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "y", "develop", "dev@example.com", null, null, null, default);
         var ids = new List<long>();
         for (var i = 0; i < 8; i++)
         {
@@ -235,8 +235,8 @@ public sealed class ReviewSessionStoreTests
     {
         await using var db = await Database.CreateMigratedAsync("review_ask_threads");
         var store = new ReviewSessionStore(db);
-        var id = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "x", "develop", "dev@example.com", null, null, default);
-        var other = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "y", "develop", "dev@example.com", null, null, default);
+        var id = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "x", "develop", "dev@example.com", null, null, null, default);
+        var other = await store.InsertAsync("sysmin", ReviewTargets.Branch, null, "y", "develop", "dev@example.com", null, null, null, default);
         var root = await store.AddAskAsync(id, "src/A.cs", 3, 5, "why a loop here?", "dev@example.com", null, default);
 
         var tooSoon = await store.AddAskAsync(id, null, null, null, "and if it's empty?", "dev@example.com", root, default);

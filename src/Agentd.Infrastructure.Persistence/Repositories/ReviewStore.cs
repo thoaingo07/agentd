@@ -35,13 +35,14 @@ public sealed class ReviewStore(NpgsqlDataSource dataSource) : IReviewStore
     public async Task SaveAsync(Review review, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(review);
-        await using var cmd = dataSource.CreateCommand("SELECT agentd.pr_review_update($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)");
+        await using var cmd = dataSource.CreateCommand("SELECT agentd.pr_review_update($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)");
         cmd.Parameters.AddRange(new[]
         {
             P(review.Id, NpgsqlDbType.Bigint), T(review.Status), T(review.HeadCommit), T(review.Focus), P(review.Session, NpgsqlDbType.Uuid),
             T(review.Model), T(review.Effort), T(review.Worktree),
             P(review.Result is null ? null : JsonSerializer.Serialize(review.Result), NpgsqlDbType.Jsonb),
             P(review.PostedThreads.ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Integer),
+            T(review.Profile),
         });
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -98,7 +99,7 @@ public sealed class ReviewStore(NpgsqlDataSource dataSource) : IReviewStore
                 r.GetString(r.GetOrdinal("status")), Str("head_commit"), Str("focus"), r.IsDBNull(session) ? null : r.GetGuid(session),
                 Str("model"), Str("effort"), Str("worktree_path"),
                 result is null ? null : JsonSerializer.Deserialize<ReviewResult>(result),
-                r.GetFieldValue<int[]>(r.GetOrdinal("posted_threads"))));
+                r.GetFieldValue<int[]>(r.GetOrdinal("posted_threads")), Str("profile")));
         }
 
         return rows;

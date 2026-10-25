@@ -76,12 +76,14 @@ public interface IIdeaStore
 
 /// <summary>
 /// One read-only agent turn in a chat thread's checkout, on its model and effort: an idea's brainstorm, or a PR review
-/// (<paramref name="Kind"/>; <paramref name="IdeaId"/> is then the review's id).
+/// (<paramref name="Kind"/>; <paramref name="IdeaId"/> is then the review's id). <paramref name="Profile"/> runs it on another
+/// provider (<c>Agentd:Models:Profiles</c>); its sessions live in that profile's folder, so a resumed turn must name it again.
 /// </summary>
 public sealed record BrainstormTurn(
     long IdeaId, string Worktree, Guid Session, bool Resume, string Prompt, string? Model = null, string? Effort = null, ThreadTurnKind Kind = ThreadTurnKind.Brainstorm,
     IReadOnlyList<string>? AddDirs = null,
-    string? McpToken = null);
+    string? McpToken = null,
+    string? Profile = null);
 
 /// <summary>What a read-only thread turn is for: it picks the agent's instructions and where its transcript goes.</summary>
 public enum ThreadTurnKind

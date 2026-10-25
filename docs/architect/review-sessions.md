@@ -19,7 +19,7 @@
 | `target` | `pr` (repo + PR id), `branch` (repo + branch, against its base), `range` (repo + `base..head` commits), or `upload` (a diff sent by `agentd review --share`) |
 | `base_commit`, `head_commit` | pinned when it starts, so the diff, the findings and the comments agree even if the branch moves |
 | `status` | `Reviewing` → `Ready` → `Sent` (or `Closed`); `Failed` with a reason |
-| `model`, `effort` | the reviewer's (`Jobs:Steps:review`, or the request's) |
+| `model`, `effort`, `profile` | the reviewer's (`Jobs:Steps:review`, or the request's model and effort); `profile` is the provider every turn runs on, kept from the start ([model-profiles.md §3](model-profiles.md)) |
 | `summary`, `findings` | the reviewer's result: today's `ReviewFinding` (severity, file, line, title, detail, suggestion) plus the person's **decision**: `kept` (default), `dropped`, or `edited` with their text |
 | `comments` | the person's own notes on a file and line (or the whole change) |
 | `asks` | questions on a selection and their answers |
@@ -209,7 +209,7 @@ Delivery (one PR each, under 1000 lines):
 **The pipeline:**
 1. `git fetch` in the repository's bare clone (agentd's SSH key), resolve and pin `base` and `head`.
 2. A read-only checkout of `head` (`worktrees/<repo>/review-<id>`), as `!review` does today.
-3. The reviewer turn: the server's Claude with `ReviewRules`, the diff, and the repository's `AGENTS.md` (or
+3. The reviewer turn: the server's Claude (or the review step's profile) with `ReviewRules`, the diff, and the repository's `AGENTS.md` (or
    `CLAUDE.md`) from the base commit, in the prompt ([ai-sdlc-kit.md §3.1](ai-sdlc-kit.md); `.agentd/` rules
    come with the kit). Findings arrive as JSON (today's format) and stream into the session. What it's measured against
    (added 2026-10-12, the same for a chat `!review`):

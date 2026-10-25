@@ -98,7 +98,7 @@ public sealed partial class ReviewSessionRechecker(
         var prompt = PostedRechecks.Prompt(post.Head, post.Posted, fresh, withDetail: true)
             + $"\n\nYou reviewed this PR earlier (your summary: {session.Summary}); the checkout is now at its head {head}.";
         var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, session.Id,
-            new BrainstormTurn(session.Id, worktree, Guid.NewGuid(), false, prompt, session.Model, session.Effort, ThreadTurnKind.ReviewSession), ct).ConfigureAwait(false);
+            new BrainstormTurn(session.Id, worktree, Guid.NewGuid(), false, prompt, session.Model, session.Effort, ThreadTurnKind.ReviewSession, Profile: session.Profile), ct).ConfigureAwait(false);
         var (_, recheck, problem) = ReviewFindings.ExtractRecheck(reply.Text ?? string.Empty, post.Posted.Findings.Count);
         if (recheck is null)
         {

@@ -17,7 +17,7 @@ public sealed class ReviewSessionPostStoreTests
         await using var db = await Database.CreateMigratedAsync("review_session_posts");
         var sessions = new ReviewSessionStore(db);
         var posts = new ReviewSessionPostStore(db);
-        var id = await sessions.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/x", "develop", "dev@example.com", null, null, default);
+        var id = await sessions.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/x", "develop", "dev@example.com", null, null, null, default);
 
         await posts.SetAsync(id, 3944, Posted(), "h1", default);
         await posts.UpdateAsync(id, Posted(ReviewFindings.Fixed), "h2", new SessionRecheck(DateTimeOffset.UnixEpoch, "h2", 1, 0, 0, 0), default);
@@ -46,7 +46,7 @@ public sealed class ReviewSessionPostStoreTests
         await using var db = await Database.CreateMigratedAsync("review_session_posts_parallel");
         var sessions = new ReviewSessionStore(db);
         var posts = new ReviewSessionPostStore(db);
-        var id = await sessions.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/x", "develop", "dev@example.com", null, null, default);
+        var id = await sessions.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/x", "develop", "dev@example.com", null, null, null, default);
         await posts.SetAsync(id, 3944, Posted(), "h1", default);
 
         await Task.WhenAll(Enumerable.Range(0, 16).Select(i => Task.Run(() =>

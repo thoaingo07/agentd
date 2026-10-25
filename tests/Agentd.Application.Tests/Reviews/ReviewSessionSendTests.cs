@@ -98,7 +98,7 @@ public sealed class ReviewSessionSendTests
 
     private async Task<long> ReadyAsync(string target, int? pr)
     {
-        var id = await _store.InsertAsync("sysmin", target, pr, "ai/x", "develop", "dev@example.com", null, null, default);
+        var id = await _store.InsertAsync("sysmin", target, pr, "ai/x", "develop", "dev@example.com", null, null, null, default);
         await _store.PinAsync(id, "m1", "h1", null, default);
         await _store.AddFindingsAsync(id, [
             new SessionFinding("breaks", "src/Sync.cs", 41, "Unbounded read", "Large tables.", "Page by key."),

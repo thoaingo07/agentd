@@ -596,7 +596,7 @@ public sealed class SetupServiceTests
     }
 
     [TestMethod]
-    [DataRow("review", null, "deepseek", "runs on Claude")]
+    [DataRow("chat", null, "deepseek", "runs on Claude")]
     [DataRow("implement", null, "glm", "no provider `glm`")]
     [DataRow("implement", "ultra", null, "effort level")]
     [DataRow("deploy", null, null, "isn't a step")]

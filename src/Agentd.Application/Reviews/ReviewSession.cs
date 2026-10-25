@@ -82,11 +82,12 @@ public sealed record SessionFinding(
 /// <param name="Instructions">Anything else the person asked the reviewer, as started.</param>
 /// <param name="ChatLink">The chat conversation it was started from, if any.</param>
 /// <param name="Guide">The reviewer's guide to the change (a guided review), once it's in.</param>
+/// <param name="Profile">The model profile every turn runs on (<c>Agentd:Models:Profiles</c>; null: the server's Claude), fixed when it starts.</param>
 public sealed record ReviewSession(
     long Id, string Repository, string Target, int? PullRequestId, string? HeadRef, string? BaseRef, string? BaseCommit, string? HeadCommit,
     string Status, string? Error, string? Model, string? Effort, string? Summary, IReadOnlyList<SessionFinding> Findings,
     long? PullRequestReviewId, string? Worktree, string CreatedBy, string? SentTo, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    string? Focus = null, string? Instructions = null, Uri? ChatLink = null, ReviewGuide? Guide = null);
+    string? Focus = null, string? Instructions = null, Uri? ChatLink = null, ReviewGuide? Guide = null, string? Profile = null);
 
 /// <summary>A person's note on a file and lines (no file: the whole change).</summary>
 public sealed record ReviewComment(long Id, string? File, int? Line, int? EndLine, string Text, string Author, DateTimeOffset CreatedAt);
@@ -101,7 +102,8 @@ public sealed record ReviewAsk(long Id, string? File, int? Line, int? EndLine, s
 /// <summary>Review sessions via <c>agentd.review_session_*</c>, <c>review_comment_*</c> and <c>review_ask_*</c> routines.</summary>
 public interface IReviewSessionStore
 {
-    Task<long> InsertAsync(string repository, string target, int? pullRequestId, string? headRef, string? baseRef, string createdBy, string? model, string? effort, CancellationToken cancellationToken);
+    /// <summary>A new session; <paramref name="profile"/> is the model profile its turns run on (null: the server's Claude).</summary>
+    Task<long> InsertAsync(string repository, string target, int? pullRequestId, string? headRef, string? baseRef, string createdBy, string? model, string? effort, string? profile, CancellationToken cancellationToken);
 
     Task<ReviewSession?> GetAsync(long id, CancellationToken cancellationToken);
 

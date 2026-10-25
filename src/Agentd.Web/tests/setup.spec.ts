@@ -302,7 +302,7 @@ describe('steps', () => {
     expect(step.text()).toContain('key set')
     expect(JSON.stringify(useSetupStore().$state)).not.toContain('SECRET')
 
-    expect((step.get('select[aria-label="review provider"]').element as HTMLSelectElement).disabled).toBe(true)
+    expect((step.get('select[aria-label="chat provider"]').element as HTMLSelectElement).disabled).toBe(true)
     await step.get('select[aria-label="implement provider"]').setValue('deepseek')
     await step.get('input[aria-label="review model"]').setValue('claude-opus-5-5')
     await step.get('select[aria-label="review effort"]').setValue('high')

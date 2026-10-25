@@ -106,7 +106,7 @@ public sealed class ReviewSessionEndpointTests
     [TestMethod]
     public async Task A_sent_review_shows_its_findings_on_the_pr_and_the_rechecks()
     {
-        var id = await _store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/x", "develop", "local", null, null, default);
+        var id = await _store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/x", "develop", "local", null, null, null, default);
         var post = new ReviewSessionPost(id, 3944, new ReviewResult("One bug.", [new ReviewFinding("breaks", "src/Sync.cs", 41, "Unbounded read", null, null, 101, ReviewFindings.Fixed)], 104),
             "h2", [new SessionRecheck(DateTimeOffset.UnixEpoch, "h2", 1, 0, 0, 0)], false);
         await using var app = await StartAsync(Stub<IReviewSessionPosts>.Create((name, args) => name == nameof(IReviewSessionPosts.GetAsync)
@@ -185,10 +185,10 @@ public sealed class ReviewSessionEndpointTests
 
         public Dictionary<long, ReviewSession> All { get; } = [];
 
-        public Task<long> InsertAsync(string repository, string target, int? pullRequestId, string? headRef, string? baseRef, string createdBy, string? model, string? effort, CancellationToken cancellationToken)
+        public Task<long> InsertAsync(string repository, string target, int? pullRequestId, string? headRef, string? baseRef, string createdBy, string? model, string? effort, string? profile, CancellationToken cancellationToken)
         {
             var id = ++_next;
-            All[id] = new(id, repository, target, pullRequestId, headRef, baseRef, null, null, ReviewSessionStatus.Reviewing, null, model, effort, null, [], null, null, createdBy, null, default, default);
+            All[id] = new(id, repository, target, pullRequestId, headRef, baseRef, null, null, ReviewSessionStatus.Reviewing, null, model, effort, null, [], null, null, createdBy, null, default, default, Profile: profile);
             return Task.FromResult(id);
         }
 

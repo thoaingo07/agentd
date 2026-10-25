@@ -246,6 +246,34 @@ public sealed class ClaudeCodeRunnerTests
     }
 
     [TestMethod]
+    public async Task A_review_turn_on_a_profile_runs_on_that_provider_without_the_claude_token()
+    {
+        var models = new Application.Jobs.ModelsOptions();
+        models.Profiles["deepseek"] = new Application.Jobs.ModelProfile { BaseUrl = "https://api.deepseek.com/anthropic", Model = "deepseek-flash", ApiKey = "sk-review" };
+        var agent = new ClaudeBrainstormAgent(Options.Create(new ClaudeOptions
+        {
+            Binary = Script("""
+                printf '%s\n' "$@" > "$OUT/args.txt"
+                env > "$OUT/env.txt"
+                echo '{"type":"result","subtype":"success","is_error":false,"result":"done","num_turns":1}'
+                """),
+            TranscriptRoot = Path.Combine(_dir, "logs"),
+            OAuthToken = "claude-subscription-token",
+            Model = "opus",
+        }), models: Options.Create(models));
+
+        var reply = await agent.RunAsync(new Application.Ideas.BrainstormTurn(7, _dir, Guid.NewGuid(), false, "Review !3944", null, null, Application.Ideas.ThreadTurnKind.ReviewSession, Profile: "deepseek"), default);
+
+        Assert.AreEqual("done", reply.Text);
+        var env = File.ReadAllText(Path.Combine(_dir, "env.txt"));
+        StringAssert.Contains(env, "ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic");
+        StringAssert.Contains(env, "ANTHROPIC_AUTH_TOKEN=sk-review");
+        StringAssert.Contains(env, "ANTHROPIC_MODEL=deepseek-flash");
+        Assert.DoesNotContain("claude-subscription-token", env, "a turn on another provider can't fall back to the subscription");
+        CollectionAssert.DoesNotContain(File.ReadAllLines(Path.Combine(_dir, "args.txt")), "opus", "the profile's model, never the Claude default");
+    }
+
+    [TestMethod]
     public async Task A_prompt_log_that_fails_or_is_off_never_fails_the_turn_and_long_text_is_cut()
     {
         var broken = new RecordingPromptLog { Fail = true };

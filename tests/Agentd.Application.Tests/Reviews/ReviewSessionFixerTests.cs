@@ -108,7 +108,7 @@ public sealed class ReviewSessionFixerTests
     [TestMethod]
     public async Task A_commit_range_has_no_branch_to_fix()
     {
-        var id = await _store.InsertAsync("sysmin", ReviewTargets.Range, null, "h1", "m1", "dev@example.com", null, null, default);
+        var id = await _store.InsertAsync("sysmin", ReviewTargets.Range, null, "h1", "m1", "dev@example.com", null, null, null, default);
         await _store.SetStatusAsync(id, ReviewSessionStatus.Ready, null, null, default);
 
         var result = await Wire().Send.SendAsync(id, ReviewSessionSend.FixIt, default);
@@ -118,7 +118,7 @@ public sealed class ReviewSessionFixerTests
 
     private async Task<long> ReadyPrReviewAsync()
     {
-        var id = await _store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/5617-deploy", "develop", "dev@example.com", null, null, default);
+        var id = await _store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/5617-deploy", "develop", "dev@example.com", null, null, null, default);
         await _store.PinAsync(id, "m1", "h1", null, default);
         await _store.AddFindingsAsync(id, [
             new SessionFinding("breaks", "src/Sync.cs", 41, "Unbounded read", "Large tables.", "Page by key."),

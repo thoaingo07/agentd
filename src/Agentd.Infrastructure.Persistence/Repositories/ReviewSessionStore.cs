@@ -8,9 +8,9 @@ namespace Agentd.Infrastructure.Persistence.Repositories;
 /// <summary>Review sessions via <c>agentd.review_session_*</c>, <c>review_comment_*</c> and <c>review_ask_*</c> routines.</summary>
 public sealed class ReviewSessionStore(NpgsqlDataSource dataSource) : IReviewSessionStore
 {
-    public async Task<long> InsertAsync(string repository, string target, int? pullRequestId, string? headRef, string? baseRef, string createdBy, string? model, string? effort, CancellationToken cancellationToken) =>
-        await ScalarAsync<long>("SELECT agentd.review_session_insert($1, $2, $3, $4, $5, $6, $7, $8)", cancellationToken,
-            T(repository), T(target), P(pullRequestId, NpgsqlDbType.Integer), T(headRef), T(baseRef), T(createdBy), T(model), T(effort)).ConfigureAwait(false);
+    public async Task<long> InsertAsync(string repository, string target, int? pullRequestId, string? headRef, string? baseRef, string createdBy, string? model, string? effort, string? profile, CancellationToken cancellationToken) =>
+        await ScalarAsync<long>("SELECT agentd.review_session_insert($1, $2, $3, $4, $5, $6, $7, $8, $9)", cancellationToken,
+            T(repository), T(target), P(pullRequestId, NpgsqlDbType.Integer), T(headRef), T(baseRef), T(createdBy), T(model), T(effort), T(profile)).ConfigureAwait(false);
 
     public async Task<ReviewSession?> GetAsync(long id, CancellationToken cancellationToken) =>
         (await SessionsAsync("SELECT * FROM agentd.review_session_get($1)", cancellationToken, P(id, NpgsqlDbType.Bigint)).ConfigureAwait(false)).SingleOrDefault();
@@ -121,7 +121,7 @@ public sealed class ReviewSessionStore(NpgsqlDataSource dataSource) : IReviewSes
                 r.IsDBNull(prReview) ? null : r.GetInt64(prReview), S("worktree_path"), r.GetString(r.GetOrdinal("created_by")), S("sent_to"),
                 r.GetFieldValue<DateTimeOffset>(r.GetOrdinal("created_at")), r.GetFieldValue<DateTimeOffset>(r.GetOrdinal("updated_at")), S("focus"), S("instructions"),
                 S("chat_link") is { } link ? new Uri(link) : null,
-                S("guide") is { } guide ? JsonSerializer.Deserialize<ReviewGuide>(guide) : null));
+                S("guide") is { } guide ? JsonSerializer.Deserialize<ReviewGuide>(guide) : null, S("profile")));
         }
 
         return rows;

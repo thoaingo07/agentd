@@ -93,7 +93,7 @@ public sealed class ReviewSessionService(
         var (target, headRef, baseRef, baseCommit, headCommit) = pinned.Value;
         var defaults = jobs?.Value.Steps.TryGetValue(JobSteps.Review, out var step) == true ? step : null;
         var id = await store.InsertAsync(repo.Name.Value, target, request.PullRequestId, headRef, baseRef, createdBy,
-            Blank(request.Model) ?? Blank(defaults?.Model), (Blank(request.Effort) ?? Blank(defaults?.Effort))?.ToLowerInvariant(), cancellationToken).ConfigureAwait(false);
+            Blank(request.Model) ?? Blank(defaults?.Model), (Blank(request.Effort) ?? Blank(defaults?.Effort))?.ToLowerInvariant(), Blank(defaults?.Profile), cancellationToken).ConfigureAwait(false);
         await store.PinAsync(id, baseCommit, headCommit, null, cancellationToken).ConfigureAwait(false);
         if ((Blank(request.Focus) ?? Blank(request.Instructions)) is not null)
         {

@@ -56,8 +56,8 @@ public sealed class StepAnnouncer(IJobRepository jobs, IOutbox outbox, IEventSto
     }
 
     /// <summary>"claude-opus-5-5 · effort high" for a review or chat that has no step line of its own.</summary>
-    public static string ModelNote(string? model, string? effort) =>
-        $"🧠 {Blank(model) ?? "default model"}{(Blank(effort) is { } e ? $" · effort {e}" : string.Empty)}";
+    public static string ModelNote(string? model, string? effort, string? profile = null) =>
+        $"🧠 {Blank(model) ?? "default model"}{(Blank(effort) is { } e ? $" · effort {e}" : string.Empty)}{(Blank(profile) is { } p ? $" · on {p}" : string.Empty)}";
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

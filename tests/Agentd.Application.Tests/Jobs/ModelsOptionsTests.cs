@@ -14,11 +14,20 @@ public sealed class ModelsOptionsTests
     }
 
     [TestMethod]
+    public void Reviews_may_run_on_another_provider()
+    {
+        var (models, jobs) = Config();
+        jobs.Steps["review"] = new StepModel { Profile = "deepseek" };
+
+        Assert.IsTrue(Validate(models, jobs).Succeeded);
+    }
+
+    [TestMethod]
     [DataRow("key", "the ApiKey")]
     [DataRow("url", "BaseUrl")]
     [DataRow("kind", "isn't supported yet")]
     [DataRow("step", "isn't in Agentd:Models:Profiles")]
-    [DataRow("review", "reviews run on Claude for now")]
+    [DataRow("review", "isn't in Agentd:Models:Profiles")]
     public void A_profile_that_cant_work_fails_startup(string defect, string message)
     {
         var (models, jobs) = Config();
@@ -29,7 +38,7 @@ public sealed class ModelsOptionsTests
             case "url": deepseek.BaseUrl = "http://api.deepseek.com/anthropic"; break;
             case "kind": deepseek.Kind = "OpenAiApi"; break;
             case "step": jobs.Steps["fix"] = new StepModel { Profile = "glm" }; break;
-            case "review": jobs.Steps["review"] = new StepModel { Profile = "deepseek" }; break;
+            case "review": jobs.Steps["review"] = new StepModel { Profile = "glm" }; break;
         }
 
         var result = Validate(models, jobs);
