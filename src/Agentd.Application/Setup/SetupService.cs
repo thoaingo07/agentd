@@ -17,10 +17,21 @@ public sealed record AzureDevOpsStep(string? Organization, string? Project, stri
 /// An organization's own settings (<c>AzureDevOps:Organizations:&lt;name&gt;</c>): its sign-in (<c>Default</c>: the one above)
 /// and the projects whose tagged work items agentd picks up; its secrets as statuses only.
 /// </summary>
-public sealed record OrganizationView(string Name, string Auth, string? TenantId, string? ClientId, SecretStatus Pat, SecretStatus ClientSecret, IReadOnlyList<string>? Projects = null);
+public sealed record OrganizationView(string Name, string Auth, string? TenantId, string? ClientId, SecretStatus Pat, SecretStatus ClientSecret, IReadOnlyList<string>? Projects = null,
+    ReviewerView? Reviewer = null);
 
-/// <summary>An organization's settings to save or test; an empty <c>Pat</c> or <c>ClientSecret</c> keeps the saved one.</summary>
-public sealed record OrganizationInput(string Name, string Auth, string? TenantId, string? ClientId, string? Pat, string? ClientSecret, IReadOnlyList<string>? Projects = null);
+/// <summary>An organization's reviewer account (a service principal): agentd reviews the PRs it's added to, as it.</summary>
+public sealed record ReviewerView(string? TenantId, string? ClientId, SecretStatus ClientSecret);
+
+/// <summary>
+/// An organization's settings to save or test; an empty <c>Pat</c> or <c>ClientSecret</c> keeps the saved one. A null
+/// <paramref name="Reviewer"/> means it has no reviewer account.
+/// </summary>
+public sealed record OrganizationInput(string Name, string Auth, string? TenantId, string? ClientId, string? Pat, string? ClientSecret, IReadOnlyList<string>? Projects = null,
+    ReviewerInput? Reviewer = null);
+
+/// <summary>A reviewer account's service principal; an empty <c>ClientSecret</c> keeps the saved one.</summary>
+public sealed record ReviewerInput(string? TenantId, string? ClientId, string? ClientSecret);
 
 /// <param name="Organization">A name or URL (<c>https://dev.azure.com/myorg</c>, <c>https://myorg.visualstudio.com</c>).</param>
 /// <param name="Project">The project name.</param>
@@ -208,13 +219,33 @@ public sealed class SetupService(
             return DomainError.Validation($"Enter the client secret of {name}'s app (Certificates & secrets in its app registration).");
         }
 
+        var reviewer = ReviewerSettings(name, input.Reviewer);
+        if (!reviewer.IsSuccess)
+        {
+            return reviewer.Error;
+        }
+
+        var reviewerSecret = $"{OrganizationsSection}:{name}:Reviewer:ClientSecret";
+        if (reviewer.Value is not null && string.IsNullOrWhiteSpace(input.Reviewer!.ClientSecret) && !secrets.Status(reviewerSecret).Set)
+        {
+            return DomainError.Validation($"Enter the client secret of {name}'s reviewer app.");
+        }
+
         var values = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             [$"{OrganizationsSection}:{name}:Auth"] = c is null ? null : c.UsePat ? PatAuth : c.Principal is not null ? ServicePrincipalAuth : c.Entra ? EntraAuth : AzCliAuth,
             [$"{OrganizationsSection}:{name}:TenantId"] = c?.Principal?.TenantId ?? c?.TenantId,
             [$"{OrganizationsSection}:{name}:ClientId"] = c?.Principal?.ClientId,
             [$"{OrganizationsSection}:{name}:Projects"] = null,   // the old list goes first, then the new one
+            [$"{OrganizationsSection}:{name}:Reviewer"] = null,
         };
+        if (reviewer.Value is { } account)
+        {
+            values[$"{OrganizationsSection}:{name}:Reviewer:Auth"] = ServicePrincipalAuth;
+            values[$"{OrganizationsSection}:{name}:Reviewer:TenantId"] = account.TenantId;
+            values[$"{OrganizationsSection}:{name}:Reviewer:ClientId"] = account.ClientId;
+        }
+
         for (var i = 0; i < projects.Count; i++)
         {
             values[string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{OrganizationsSection}:{name}:Projects:{i}")] = projects[i];
@@ -222,7 +253,7 @@ public sealed class SetupService(
 
         await config.SetAsync(values, cancellationToken).ConfigureAwait(false);
         var changes = values.Keys.Select(k => Change(k, "config", "set", by)).ToList();
-        foreach (var (key, value, used) in new[] { (pat, input.Pat, c?.UsePat == true), (secret, input.ClientSecret, c?.Principal is not null) })
+        foreach (var (key, value, used) in new[] { (pat, input.Pat, c?.UsePat == true), (secret, input.ClientSecret, c?.Principal is not null), (reviewerSecret, input.Reviewer?.ClientSecret, reviewer.Value is not null) })
         {
             if (used && !string.IsNullOrWhiteSpace(value))
             {
@@ -267,8 +298,8 @@ public sealed class SetupService(
         var defaultOrganization = string.Equals(name, OrganizationName(config.Read("AzureDevOps:Organization")), StringComparison.OrdinalIgnoreCase);
         if (string.Equals(input.Auth?.Trim(), DefaultAuth, StringComparison.OrdinalIgnoreCase))
         {
-            return projects.Count == 0
-                ? DomainError.Validation($"Add a project of {name} to poll, or choose how {name} signs in.")
+            return projects.Count == 0 && input.Reviewer is null
+                ? DomainError.Validation($"Add a project of {name} to poll or a reviewer account, or choose how {name} signs in.")
                 : (name, null, projects);
         }
 
@@ -279,6 +310,52 @@ public sealed class SetupService(
 
         var connection = Validate(new AzureDevOpsInput(name, string.Empty, input.Auth ?? string.Empty, input.Pat, input.TenantId, input.ClientId, input.ClientSecret), project: false);
         return connection.IsSuccess ? (name, connection.Value with { Organization = name }, projects) : connection.Error!;
+    }
+
+    /// <summary>The reviewer account's tenant and client ids (null: none), or why they can't work.</summary>
+    private static Result<ServicePrincipal?> ReviewerSettings(string name, ReviewerInput? input)
+    {
+        if (input is null)
+        {
+            return (ServicePrincipal?)null;
+        }
+
+        var tenant = input.TenantId?.Trim() ?? string.Empty;
+        var client = input.ClientId?.Trim() ?? string.Empty;
+        if (!Guid.TryParse(tenant, out _) && !IsDomain(tenant))
+        {
+            return DomainError.Validation($"Enter the tenant of {name}'s reviewer app: the Directory (tenant) ID from its app registration.");
+        }
+
+        return Guid.TryParse(client, out _)
+            ? new ServicePrincipal(tenant, client, string.Empty)
+            : DomainError.Validation($"Enter the Application (client) ID of {name}'s reviewer app.");
+    }
+
+    /// <summary>
+    /// Signs in to the organization as its reviewer account (<paramref name="input"/>'s, an empty secret: the saved one) and
+    /// says who it is there. Nothing is saved.
+    /// </summary>
+    public async Task<StepCheck> TestReviewerAsync(OrganizationInput input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (OrganizationName(input.Name)?.ToLowerInvariant() is not { } name)
+        {
+            return new StepCheck(false, "Enter the organization: its name or URL (https://dev.azure.com/<name>).", null);
+        }
+
+        var reviewer = ReviewerSettings(name, input.Reviewer ?? new ReviewerInput(null, null, null));
+        if (!reviewer.IsSuccess)
+        {
+            return new StepCheck(false, reviewer.Error!.Message, "copy them from the reviewer app's Overview");
+        }
+
+        if ((Blank(input.Reviewer?.ClientSecret) ?? secrets.TryGet($"{OrganizationsSection}:{name}:Reviewer:ClientSecret")) is not { } secret)
+        {
+            return new StepCheck(false, $"No client secret given or saved for {name}'s reviewer app.", "create one under Certificates & secrets in its app registration");
+        }
+
+        return await azureDevOps.TestSignInAsync(new AzureDevOpsConnection(name, string.Empty, false, null, reviewer.Value! with { ClientSecret = secret }), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>An organization entry without its own sign-in: it uses the default one above, and only adds projects.</summary>
@@ -295,7 +372,7 @@ public sealed class SetupService(
 
         await config.SetAsync(new Dictionary<string, string?> { [$"{OrganizationsSection}:{organization}"] = null }, cancellationToken).ConfigureAwait(false);
         var changes = new List<SettingsChange> { Change($"{OrganizationsSection}:{organization}", "config", "removed", by) };
-        foreach (var key in new[] { $"{OrganizationsSection}:{organization}:Pat", $"{OrganizationsSection}:{organization}:ClientSecret" })
+        foreach (var key in new[] { $"{OrganizationsSection}:{organization}:Pat", $"{OrganizationsSection}:{organization}:ClientSecret", $"{OrganizationsSection}:{organization}:Reviewer:ClientSecret" })
         {
             if (secrets.Remove(key))
             {
@@ -383,7 +460,10 @@ public sealed class SetupService(
         var prefix = $"{OrganizationsSection}:{name}";
         return new(name, AuthOf(config.Read($"{prefix}:Auth")) ?? DefaultAuth, config.Read($"{prefix}:TenantId"), config.Read($"{prefix}:ClientId"),
             secrets.Status($"{prefix}:Pat"), secrets.Status($"{prefix}:ClientSecret"),
-            [.. config.Children($"{prefix}:Projects").OrderBy(i => int.TryParse(i, out var n) ? n : int.MaxValue).Select(i => config.Read($"{prefix}:Projects:{i}")).OfType<string>().Where(p => p.Length > 0)]);
+            [.. config.Children($"{prefix}:Projects").OrderBy(i => int.TryParse(i, out var n) ? n : int.MaxValue).Select(i => config.Read($"{prefix}:Projects:{i}")).OfType<string>().Where(p => p.Length > 0)],
+            config.Read($"{prefix}:Reviewer:ClientId") is { Length: > 0 } reviewerClient
+                ? new ReviewerView(config.Read($"{prefix}:Reviewer:TenantId"), reviewerClient, secrets.Status($"{prefix}:Reviewer:ClientSecret"))
+                : null);
     }
 
     public async Task<Result<SaveResult>> SaveAzureDevOpsAsync(AzureDevOpsInput input, string by, CancellationToken cancellationToken)

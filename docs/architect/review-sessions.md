@@ -419,3 +419,24 @@ A job's coder can't be the only check on its work: a reviewer on the same model 
 Startup fails when it's on with no reviewers, a reviewer names an unknown profile, or a reviewer is the implement
 step's own profile and model. Rounds are counted per job in the process, so a restart may give a job extra rounds,
 never fewer checks.
+
+## 11. The reviewer account: review on request (added 2026-10-25)
+
+A person adds agentd's **reviewer account** to a pull request as a reviewer, the way they'd add a colleague; agentd
+reviews it as that account, and keeps reviewing it while the PR is active. No branch policy is needed.
+
+**The account, per organization.** `Agentd:AzureDevOps:Organizations:<org>:Reviewer` holds a service principal (`TenantId`,
+`ClientId`, and the `…:Reviewer:ClientSecret` secret) or a dedicated user's PAT (`Auth: Pat`, the `…:Reviewer:Pat` secret).
+It's separate from agentd's own sign-in: it needs only Read and Contribute to pull requests, and it never pushes or
+approves. The default organization can have one too (an entry with `Auth` left out, which keeps its sign-in above).
+
+**Signing in as it.** Calls run as the reviewer account only inside an `AdoReviewer` scope: `OrganizationAuthProvider`
+then signs in with the organization's reviewer account and never with agentd's own, so a missing account fails instead of
+posting under another name. A person's delegated token (`AdoActor`) never applies inside it. `IReviewerAccounts` lists the
+organizations with one and learns who each is (`connectionData`, as it), which is how agentd finds the PRs it's added to.
+
+**Built so far (PR R1):** the settings, the scope, `TestReviewerAsync` (Settings, "signed in to ermsystem as …") and a
+`agentd doctor` line per account. Next: the Settings form (R1b); polling each organization for active PRs the account is
+a reviewer on, reviewing each as a review session and posting the findings as its threads, its vote "waiting for author"
+on blockers and never "approved" (R2); continuous reviewing of new pushes after 5 quiet minutes, re-checking open findings,
+resolving fixed threads, answering replies and a final summary (R3).

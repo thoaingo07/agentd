@@ -83,6 +83,47 @@ public sealed class OrganizationAuthTests
         Assert.AreEqual("agentd-contoso", await AdoConnection.WhoAsync(ado.Client(), "contoso", default));
     }
 
+    [TestMethod]
+    public async Task Inside_the_reviewer_scope_calls_sign_in_as_the_reviewer_account_and_never_fall_back_to_agentds_own()
+    {
+        var options = new AzureDevOpsOptions();
+        options.Organizations["ermsystem"] = new AzureDevOpsSignIn { Reviewer = new ReviewerSignIn { Auth = AzureDevOpsAuth.Pat, Pat = "reviewer-pat" } };
+        var reviewer = new Application.AzureDevOps.AdoReviewer();
+        var provider = new OrganizationAuthProvider(new Fixed("Bearer default"), Options.Create(options), reviewer);
+
+        var outside = await provider.GetAsync("ermsystem", false, default);
+        AuthenticationHeaderValue inside;
+        AdoException none;
+        using (reviewer.Begin())
+        {
+            inside = await provider.GetAsync("ErmSystem", false, default);
+            none = await Assert.ThrowsExactlyAsync<AdoException>(async () => await provider.GetAsync("contoso", false, default));
+        }
+
+        Assert.AreEqual("Bearer default", outside.ToString(), "agentd's own outside the scope");
+        Assert.AreEqual(PatAuthProvider.Header("reviewer-pat").ToString(), inside.ToString());
+        StringAssert.Contains(none.Message, "contoso has no reviewer account");
+        Assert.IsFalse(reviewer.Active, "the scope ends");
+    }
+
+    [TestMethod]
+    public void The_organizations_with_a_reviewer_account_are_listed_and_an_empty_section_isnt_one()
+    {
+        var options = new AzureDevOpsOptions();
+        options.Organizations["ErmSystem"] = new AzureDevOpsSignIn { Reviewer = new ReviewerSignIn { TenantId = "t", ClientId = "c" } };
+        options.Organizations["contoso"] = new AzureDevOpsSignIn { Reviewer = new ReviewerSignIn() };
+        options.Organizations["fabrikam"] = new AzureDevOpsSignIn();
+
+        var accounts = new ReviewerAccounts(new NoHttp(), Options.Create(options), new Application.AzureDevOps.AdoReviewer());
+
+        CollectionAssert.AreEqual(new[] { "ermsystem" }, accounts.Organizations.ToList());
+    }
+
+    private sealed class NoHttp : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => throw new NotSupportedException();
+    }
+
     private static OrganizationAuthProvider Provider()
     {
         var options = new AzureDevOpsOptions();

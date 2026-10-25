@@ -4000,6 +4000,52 @@
         }
       }
     },
+    "/api/setup/azure-devops/organizations/reviewer/test": {
+      "post": {
+        "tags": [
+          "Agentd.Host"
+        ],
+        "operationId": "TestSetupAzureDevOpsReviewer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OrganizationRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepCheckVm"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/setup/git-key": {
       "get": {
         "tags": [
@@ -7752,6 +7798,17 @@
               "type": "string"
             },
             "description": "Its projects whose tagged work items agentd picks up (none: it only signs in, for its repositories\u0027 PRs)."
+          },
+          "reviewer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Its reviewer account; null: none.",
+                "$ref": "#/components/schemas/ReviewerRequest"
+              }
+            ]
           }
         },
         "description": "An organization\u0027s own settings. An empty \u0060Pat\u0060 or \u0060ClientSecret\u0060 keeps the saved one."
@@ -7764,7 +7821,8 @@
           "clientId",
           "pat",
           "clientSecret",
-          "projects"
+          "projects",
+          "reviewer"
         ],
         "type": "object",
         "properties": {
@@ -7797,9 +7855,19 @@
             "items": {
               "type": "string"
             }
+          },
+          "reviewer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReviewerVm"
+              }
+            ]
           }
         },
-        "description": "An organization\u0027s own settings: \u0060Auth\u0060 as above or \u0060Default\u0060 (the sign-in above); the PAT and client secret as\nstatuses only; the projects agentd polls there."
+        "description": "An organization\u0027s own settings: \u0060Auth\u0060 as above or \u0060Default\u0060 (the sign-in above); the PAT and client secret as\nstatuses only; the projects agentd polls there; its reviewer account (null: none)."
       },
       "PermissionAnswerRequest": {
         "required": [
@@ -9182,6 +9250,61 @@
           }
         },
         "description": "A review session: what it looks at (pinned commits), its state, the reviewer\u0027s summary and findings."
+      },
+      "ReviewerRequest": {
+        "required": [
+          "tenantId",
+          "clientId",
+          "clientSecret"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clientId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clientSecret": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A reviewer account\u0027s service principal. An empty \u0060ClientSecret\u0060 keeps the saved one."
+      },
+      "ReviewerVm": {
+        "required": [
+          "tenantId",
+          "clientId",
+          "clientSecret"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clientId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clientSecret": {
+            "$ref": "#/components/schemas/SecretStatusVm"
+          }
+        },
+        "description": "An organization\u0027s reviewer account (a service principal); its client secret as a status only."
       },
       "RunAcceptedVm": {
         "required": [

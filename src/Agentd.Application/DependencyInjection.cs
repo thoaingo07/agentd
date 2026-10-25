@@ -65,6 +65,7 @@ public static class DependencyInjection
         services.AddSingleton<AzureDevOps.AdoConnections>();
         services.AddSingleton<Reviews.OpenPullRequests>();
         services.AddSingleton<AzureDevOps.AdoActor>();
+        services.AddSingleton<AzureDevOps.AdoReviewer>();
         services.AddSingleton<AzureDevOps.AdoUserTokens>();
         services.AddSingleton<AzureDevOps.AdoOnBehalf>();
         services.AddSingleton<Setup.SetupService>();
