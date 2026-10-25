@@ -55,7 +55,7 @@ public static class SetupEndpoints
             TooLong(body?.Pat) ?? TooLong(body?.ClientSecret) ?? Check(await service.TestAzureDevOpsAsync(body is null ? null : Input(body), ct).ConfigureAwait(false)))
             .WithName($"Test{prefix}AzureDevOps").Accepts<AzureDevOpsRequest>("application/json").Produces<StepCheckVm>().ProducesProblem(StatusCodes.Status400BadRequest);
         setup.MapPut("/azure-devops/organizations", async (OrganizationRequest? body, ClaimsPrincipal user, [FromServices] SetupService service, CancellationToken ct) =>
-            TooLong(body?.Pat) ?? TooLong(body?.ClientSecret) ?? (await service.SaveOrganizationAsync(Organization(body), By(user), ct).ConfigureAwait(false)).ToHttpResult(Saved))
+            TooLong(body?.Pat) ?? TooLong(body?.ClientSecret) ?? TooLong(body?.Reviewer?.ClientSecret) ?? (await service.SaveOrganizationAsync(Organization(body), By(user), ct).ConfigureAwait(false)).ToHttpResult(Saved))
             .WithName($"Save{prefix}AzureDevOpsOrganization").Accepts<OrganizationRequest>("application/json").Produces<SaveResultVm>().ProducesProblem(StatusCodes.Status400BadRequest);
         setup.MapDelete("/azure-devops/organizations/{name}", async (string name, ClaimsPrincipal user, [FromServices] SetupService service, CancellationToken ct) =>
             (await service.RemoveOrganizationAsync(name, By(user), ct).ConfigureAwait(false)).ToHttpResult(Saved))
@@ -63,6 +63,9 @@ public static class SetupEndpoints
         setup.MapPost("/azure-devops/organizations/test", async (OrganizationRequest? body, [FromServices] SetupService service, CancellationToken ct) =>
             TooLong(body?.Pat) ?? TooLong(body?.ClientSecret) ?? Check(await service.TestOrganizationAsync(Organization(body), ct).ConfigureAwait(false)))
             .WithName($"Test{prefix}AzureDevOpsOrganization").Accepts<OrganizationRequest>("application/json").Produces<StepCheckVm>().ProducesProblem(StatusCodes.Status400BadRequest);
+        setup.MapPost("/azure-devops/organizations/reviewer/test", async (OrganizationRequest? body, [FromServices] SetupService service, CancellationToken ct) =>
+            TooLong(body?.Reviewer?.ClientSecret) ?? Check(await service.TestReviewerAsync(Organization(body), ct).ConfigureAwait(false)))
+            .WithName($"Test{prefix}AzureDevOpsReviewer").Accepts<OrganizationRequest>("application/json").Produces<StepCheckVm>().ProducesProblem(StatusCodes.Status400BadRequest);
 
         setup.MapGet("/git-key", ([FromServices] SetupService service) => TypedResults.Ok(GitKeyStepVm.From(service.GetGitKey())))
             .WithName($"Get{prefix}GitKey");
@@ -191,7 +194,12 @@ public static class SetupEndpoints
     /// <param name="Pat">A new token; empty keeps the stored one.</param>
     /// <param name="ClientSecret">A new client secret; empty keeps the stored one.</param>
     /// <param name="Projects">Its projects whose tagged work items agentd picks up (none: it only signs in, for its repositories' PRs).</param>
-    public sealed record OrganizationRequest(string? Name, string? Auth, string? TenantId, string? ClientId, string? Pat, string? ClientSecret, IReadOnlyList<string>? Projects = null);
+    /// <param name="Reviewer">Its reviewer account; null: none.</param>
+    public sealed record OrganizationRequest(string? Name, string? Auth, string? TenantId, string? ClientId, string? Pat, string? ClientSecret, IReadOnlyList<string>? Projects = null,
+        ReviewerRequest? Reviewer = null);
+
+    /// <summary>A reviewer account's service principal. An empty <c>ClientSecret</c> keeps the saved one.</summary>
+    public sealed record ReviewerRequest(string? TenantId, string? ClientId, string? ClientSecret);
 
     /// <summary>A token from <c>claude setup-token</c>. On Test, empty means "the saved one, else the server's login".</summary>
     public sealed record ClaudeTokenRequest(string? Token);
@@ -224,7 +232,8 @@ public static class SetupEndpoints
         new(body?.Organization ?? string.Empty, body?.Project ?? string.Empty, body?.Auth ?? SetupService.AzCliAuth, body?.Pat, body?.TenantId, body?.ClientId, body?.ClientSecret);
 
     private static OrganizationInput Organization(OrganizationRequest? body) =>
-        new(body?.Name ?? string.Empty, body?.Auth ?? SetupService.AzCliAuth, body?.TenantId, body?.ClientId, body?.Pat, body?.ClientSecret, body?.Projects);
+        new(body?.Name ?? string.Empty, body?.Auth ?? SetupService.AzCliAuth, body?.TenantId, body?.ClientId, body?.Pat, body?.ClientSecret, body?.Projects,
+            body?.Reviewer is { } r ? new ReviewerInput(r.TenantId, r.ClientId, r.ClientSecret) : null);
 
     private static ProfileInput Profile(ProfileRequest? body) =>
         new(body?.Name ?? string.Empty, body?.BaseUrl, body?.Model, body?.SmallModel, body?.ApiKey);

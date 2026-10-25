@@ -1236,6 +1236,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/azure-devops/organizations/reviewer/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TestSetupAzureDevOpsReviewer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/git-key": {
         parameters: {
             query?: never;
@@ -2347,10 +2363,11 @@ export interface components {
             clientSecret: null | string;
             /** @description Its projects whose tagged work items agentd picks up (none: it only signs in, for its repositories' PRs). */
             projects?: null | string[];
+            reviewer?: null | components["schemas"]["ReviewerRequest"];
         };
         /**
          * @description An organization's own settings: `Auth` as above or `Default` (the sign-in above); the PAT and client secret as
-         *     statuses only; the projects agentd polls there.
+         *     statuses only; the projects agentd polls there; its reviewer account (null: none).
          */
         OrganizationVm: {
             name: string;
@@ -2360,6 +2377,7 @@ export interface components {
             pat: components["schemas"]["SecretStatusVm"];
             clientSecret: components["schemas"]["SecretStatusVm"];
             projects: string[];
+            reviewer: null | components["schemas"]["ReviewerVm"];
         };
         PermissionAnswerRequest: {
             choice: string;
@@ -2702,6 +2720,18 @@ export interface components {
             chatLink: null | string;
             postsFromChat: boolean;
             guide: null | components["schemas"]["ReviewGuide"];
+        };
+        /** @description A reviewer account's service principal. An empty `ClientSecret` keeps the saved one. */
+        ReviewerRequest: {
+            tenantId: null | string;
+            clientId: null | string;
+            clientSecret: null | string;
+        };
+        /** @description An organization's reviewer account (a service principal); its client secret as a status only. */
+        ReviewerVm: {
+            tenantId: null | string;
+            clientId: null | string;
+            clientSecret: components["schemas"]["SecretStatusVm"];
         };
         RunAcceptedVm: {
             /** Format: int64 */
@@ -5710,6 +5740,39 @@ export interface operations {
         };
     };
     TestSetupAzureDevOpsOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["OrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepCheckVm"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    TestSetupAzureDevOpsReviewer: {
         parameters: {
             query?: never;
             header?: never;

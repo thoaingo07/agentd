@@ -21,15 +21,29 @@ public interface IAdoAuthProvider
 /// <summary>
 /// agentd's own sign-in, per organization: an organization in <see cref="AzureDevOpsOptions.Organizations"/> signs in its own
 /// way (each provider built once, so its token is cached), any other one with <paramref name="fallback"/> (the Auth setting).
+/// Inside an <see cref="Application.AzureDevOps.AdoReviewer"/> scope, the organization's reviewer account instead, and never
+/// agentd's own: an organization without one fails.
 /// </summary>
-public sealed class OrganizationAuthProvider(IAdoAuthProvider fallback, IOptions<AzureDevOpsOptions> options) : IAdoAuthProvider
+public sealed class OrganizationAuthProvider(IAdoAuthProvider fallback, IOptions<AzureDevOpsOptions> options, Application.AzureDevOps.AdoReviewer? reviewer = null) : IAdoAuthProvider
 {
     private readonly ConcurrentDictionary<string, IAdoAuthProvider> _providers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, IAdoAuthProvider> _reviewers = new(StringComparer.OrdinalIgnoreCase);
 
-    public ValueTask<AuthenticationHeaderValue> GetAsync(bool forceRefresh, CancellationToken cancellationToken) => fallback.GetAsync(forceRefresh, cancellationToken);
+    public ValueTask<AuthenticationHeaderValue> GetAsync(bool forceRefresh, CancellationToken cancellationToken) =>
+        reviewer?.Active == true ? throw new AdoException("A call as the reviewer account must name its organization.") : fallback.GetAsync(forceRefresh, cancellationToken);
 
     public ValueTask<AuthenticationHeaderValue> GetAsync(string? organization, bool forceRefresh, CancellationToken cancellationToken) =>
-        For(organization).GetAsync(forceRefresh, cancellationToken);
+        (reviewer?.Active == true ? ReviewerFor(organization) : For(organization)).GetAsync(forceRefresh, cancellationToken);
+
+    /// <summary>The organization's reviewer account (<see cref="AzureDevOpsSignIn.Reviewer"/>); one that fails when it has none.</summary>
+    public IAdoAuthProvider ReviewerFor(string? organization)
+    {
+        var name = organization?.Trim() ?? string.Empty;
+        return name.Length > 0 && options.Value.Organizations.TryGetValue(name, out var own) && own.Reviewer is { IsSet: true } account
+            ? _reviewers.GetOrAdd(name, n => Create(new AzureDevOpsSignIn { Auth = account.Auth, TenantId = account.TenantId, ClientId = account.ClientId, ClientSecret = account.ClientSecret, Pat = account.Pat },
+                $"Agentd:AzureDevOps:Organizations:{n}:Reviewer"))
+            : new MissingAuthProvider($"The organization {(name.Length > 0 ? name : "(none)")} has no reviewer account (Agentd:AzureDevOps:Organizations:{name}:Reviewer).");
+    }
 
     /// <summary>The sign-in calls to <paramref name="organization"/> use.</summary>
     public IAdoAuthProvider For(string? organization) =>
@@ -106,13 +120,14 @@ public sealed class AzCliAuthProvider(TokenCredential credential) : IAdoAuthProv
 /// agentd's own auth, except inside an <see cref="Application.AzureDevOps.AdoActor"/> scope: then the person's delegated
 /// token (docs/architect/ado-user-delegation.md). A person's call never falls back to agentd once it's under way.
 /// </summary>
-public sealed class ActingAsAuthProvider(IAdoAuthProvider own, Application.AzureDevOps.AdoActor actor, Application.AzureDevOps.AdoUserTokens tokens) : IAdoAuthProvider
+public sealed class ActingAsAuthProvider(IAdoAuthProvider own, Application.AzureDevOps.AdoActor actor, Application.AzureDevOps.AdoUserTokens tokens,
+    Application.AzureDevOps.AdoReviewer? reviewer = null) : IAdoAuthProvider
 {
     public ValueTask<AuthenticationHeaderValue> GetAsync(bool forceRefresh, CancellationToken cancellationToken) => GetAsync(null, forceRefresh, cancellationToken);
 
     public async ValueTask<AuthenticationHeaderValue> GetAsync(string? organization, bool forceRefresh, CancellationToken cancellationToken)
     {
-        if (actor.Current is not { } person)
+        if (actor.Current is not { } person || reviewer?.Active == true)   // the reviewer account is never a person
         {
             return await own.GetAsync(organization, forceRefresh, cancellationToken).ConfigureAwait(false);
         }

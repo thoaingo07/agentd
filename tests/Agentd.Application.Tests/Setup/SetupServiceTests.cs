@@ -617,6 +617,41 @@ public sealed class SetupServiceTests
     }
 
     [TestMethod]
+    public async Task The_default_organization_gets_a_reviewer_account_with_its_secret_in_the_store_and_loses_it_when_cleared()
+    {
+        _config.Values["AzureDevOps:Organization"] = "ermsystem";
+        var withReviewer = new OrganizationInput("ermsystem", SetupService.DefaultAuth, null, null, null, null, null, new ReviewerInput(Tenant, Client, "reviewer-SECRET"));
+
+        var missing = await Service().SaveOrganizationAsync(withReviewer with { Reviewer = new ReviewerInput(Tenant, Client, null) }, "admin", CancellationToken.None);
+        var saved = await Service().SaveOrganizationAsync(withReviewer, "admin", CancellationToken.None);
+        var listed = Service().GetAzureDevOps().Organizations!.Single();
+
+        Assert.AreEqual("validation", missing.Error?.Code, "a secret the first time");
+        Assert.IsTrue(saved.IsSuccess, saved.Error?.Message);
+        Assert.AreEqual((SetupService.DefaultAuth, Tenant, Client, true), (listed.Auth, listed.Reviewer!.TenantId, listed.Reviewer.ClientId, listed.Reviewer.ClientSecret.Set));
+        Assert.AreEqual("ServicePrincipal", _config.Values["AzureDevOps:Organizations:ermsystem:Reviewer:Auth"]);
+        Assert.AreEqual("reviewer-SECRET", _secrets.Values["AzureDevOps:Organizations:ermsystem:Reviewer:ClientSecret"]);
+        Assert.IsFalse(_config.Values.ContainsValue("reviewer-SECRET"));
+
+        await Service().SaveOrganizationAsync(withReviewer with { Reviewer = null, Projects = ["Tools"] }, "admin", CancellationToken.None);
+
+        Assert.IsNull(Service().GetAzureDevOps().Organizations!.Single().Reviewer);
+        Assert.IsFalse(_secrets.Values.ContainsKey("AzureDevOps:Organizations:ermsystem:Reviewer:ClientSecret"), "no reviewer, no secret");
+    }
+
+    [TestMethod]
+    public async Task Testing_the_reviewer_account_signs_in_as_it_with_the_saved_secret()
+    {
+        _secrets.Values["AzureDevOps:Organizations:ermsystem:Reviewer:ClientSecret"] = "reviewer-SECRET";
+
+        var check = await Service().TestReviewerAsync(new OrganizationInput("ermsystem", SetupService.DefaultAuth, null, null, null, null, null, new ReviewerInput(Tenant, Client, null)), CancellationToken.None);
+
+        Assert.IsTrue(check.Ok);
+        var signIn = _azureDevOps.SignIns.Single();
+        Assert.AreEqual(("ermsystem", Client, "reviewer-SECRET"), (signIn.Organization, signIn.Principal!.ClientId, signIn.Principal.ClientSecret));
+    }
+
+    [TestMethod]
     public async Task Testing_an_organizations_projects_runs_the_query_in_each_with_the_default_sign_in()
     {
         _config.Values["AzureDevOps:Organization"] = "myorg";

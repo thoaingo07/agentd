@@ -107,10 +107,16 @@ internal static class AdoHttp
 public static class AdoConnection
 {
     /// <summary>The signed-in identity's display name; throws <see cref="AdoException"/> when the organization refuses it.</summary>
-    public static async Task<string> WhoAsync(HttpClient http, string organization, CancellationToken ct)
+    public static async Task<string> WhoAsync(HttpClient http, string organization, CancellationToken ct) =>
+        (await IdentityAsync(http, organization, ct).ConfigureAwait(false)).Name;
+
+    /// <summary>The signed-in identity's id and display name.</summary>
+    public static async Task<(Guid Id, string Name)> IdentityAsync(HttpClient http, string organization, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(organization);
         var data = await AdoHttp.GetAsync(http, $"{Uri.EscapeDataString(organization.Trim())}/_apis/connectionData", ct).ConfigureAwait(false);
-        return data?["authenticatedUser"]?["providerDisplayName"]?.GetValue<string>() is { Length: > 0 } name ? name : "an identity it knows";
+        var user = data?["authenticatedUser"];
+        return (Guid.TryParse(user?["id"]?.GetValue<string>(), out var id) ? id : Guid.Empty,
+            user?["providerDisplayName"]?.GetValue<string>() is { Length: > 0 } name ? name : "an identity it knows");
     }
 }

@@ -328,6 +328,20 @@ internal static class DoctorCommand
             }
         }
 
+        var reviewers = services.GetRequiredService<Application.AzureDevOps.IReviewerAccounts>();
+        foreach (var organization in reviewers.Organizations)
+        {
+            var check = $"Reviewer account {organization}";
+            try
+            {
+                results.Add(new(check, true, $"signs in as {(await reviewers.WhoAsync(organization, ct).ConfigureAwait(false)).DisplayName}"));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                results.Add(new(check, false, ex.Message, $"check Agentd:AzureDevOps:Organizations:{organization}:Reviewer (and its ClientSecret secret), and that the app is added to the organization"));
+            }
+        }
+
         return results;
     }
 

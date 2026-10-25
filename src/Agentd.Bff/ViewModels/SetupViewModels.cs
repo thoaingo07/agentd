@@ -51,16 +51,21 @@ public sealed record AzureDevOpsStepVm(string? Organization, string? Project, st
 
 /// <summary>
 /// An organization's own settings: <c>Auth</c> as above or <c>Default</c> (the sign-in above); the PAT and client secret as
-/// statuses only; the projects agentd polls there.
+/// statuses only; the projects agentd polls there; its reviewer account (null: none).
 /// </summary>
-public sealed record OrganizationVm(string Name, string Auth, string? TenantId, string? ClientId, SecretStatusVm Pat, SecretStatusVm ClientSecret, IReadOnlyList<string> Projects)
+public sealed record OrganizationVm(string Name, string Auth, string? TenantId, string? ClientId, SecretStatusVm Pat, SecretStatusVm ClientSecret, IReadOnlyList<string> Projects,
+    ReviewerVm? Reviewer)
 {
     public static OrganizationVm From(Application.Setup.OrganizationView o)
     {
         ArgumentNullException.ThrowIfNull(o);
-        return new(o.Name, o.Auth, o.TenantId, o.ClientId, SecretStatusVm.From(o.Pat), SecretStatusVm.From(o.ClientSecret), o.Projects ?? []);
+        return new(o.Name, o.Auth, o.TenantId, o.ClientId, SecretStatusVm.From(o.Pat), SecretStatusVm.From(o.ClientSecret), o.Projects ?? [],
+            o.Reviewer is { } r ? new ReviewerVm(r.TenantId, r.ClientId, SecretStatusVm.From(r.ClientSecret)) : null);
     }
 }
+
+/// <summary>An organization's reviewer account (a service principal); its client secret as a status only.</summary>
+public sealed record ReviewerVm(string? TenantId, string? ClientId, SecretStatusVm ClientSecret);
 
 /// <summary>A step's "Test" result; <see cref="Fix"/> says what to do when it failed.</summary>
 public sealed record StepCheckVm(bool Ok, string Message, string? Fix);

@@ -25,14 +25,14 @@ public static class DependencyInjection
                 AzureDevOpsAuth.Entra => AzCliAuthProvider.ForEntra(options.Value.TenantId),
                 _ => new AzCliAuthProvider(),
             };
-            return new OrganizationAuthProvider(fallback, options);   // an organization with its own sign-in uses that
+            return new OrganizationAuthProvider(fallback, options, sp.GetService<Application.AzureDevOps.AdoReviewer>());   // an organization with its own sign-in uses that
         });
         services.AddSingleton<IAdoAuthProvider>(sp =>
         {
             var own = sp.GetRequiredKeyedService<IAdoAuthProvider>(OwnAuth);
             // Inside an AdoActor scope, a person's delegated token instead (docs/architect/ado-user-delegation.md).
             return sp.GetService<Application.AzureDevOps.AdoActor>() is { } actor && sp.GetService<Application.AzureDevOps.AdoUserTokens>() is { } tokens
-                ? new ActingAsAuthProvider(own, actor, tokens)
+                ? new ActingAsAuthProvider(own, actor, tokens, sp.GetService<Application.AzureDevOps.AdoReviewer>())
                 : own;
         });
         // git over HTTPS: agentd's own sign-in, never a person's (docs/architect/deployment.md §5).
@@ -42,6 +42,7 @@ public static class DependencyInjection
         services.AddHttpClient<IAdoDelegation, AdoDelegation>().ConfigurePrimaryHttpMessageHandler(NoRedirects);
         services.AddHttpClient<IAdoPatCheck, AdoPatCheck>().ConfigurePrimaryHttpMessageHandler(NoRedirects);
         services.AddSingleton<Application.Setup.IAzureDevOpsProbe>(new AzureDevOpsProbe());
+        services.AddSingleton<Application.AzureDevOps.IReviewerAccounts, ReviewerAccounts>();
 
         // One named client for both typed clients: configuring the same name twice would stack the auth
         // handler twice (duplicate headers, which Azure DevOps then ignores).

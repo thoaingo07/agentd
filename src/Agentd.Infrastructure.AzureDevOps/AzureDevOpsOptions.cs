@@ -70,4 +70,27 @@ public sealed class AzureDevOpsSignIn
     public string? ClientId { get; set; }
 
     public string? ClientSecret { get; set; }
+
+    /// <summary>The organization's reviewer account, if it has one: agentd reviews the PRs it's added to, as it.</summary>
+    public ReviewerSignIn? Reviewer { get; set; }
+}
+
+/// <summary>
+/// A reviewer account's sign-in (<see cref="AzureDevOpsSignIn.Reviewer"/>): a service principal (the default) or a dedicated
+/// user's PAT. Secrets from secrets/env/Key Vault only.
+/// </summary>
+public sealed class ReviewerSignIn
+{
+    public AzureDevOpsAuth Auth { get; set; } = AzureDevOpsAuth.ServicePrincipal;
+
+    public string? TenantId { get; set; }
+
+    public string? ClientId { get; set; }
+
+    public string? ClientSecret { get; set; }
+
+    public string? Pat { get; set; }
+
+    /// <summary>Whether anything is set (an empty section binds as an object too).</summary>
+    public bool IsSet => !string.IsNullOrWhiteSpace(ClientId) || !string.IsNullOrWhiteSpace(Pat);
 }
