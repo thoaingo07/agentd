@@ -109,9 +109,9 @@ public sealed class ReviewSessionReviewerTests
         workItems.Items[5617] = new Ports.WorkItemDetails(5617, 1, "Deploy the API", "Active", "a", [], null, "Helm chart", null, [], null, Type: "Task", ParentId: 5600);
         workItems.Items[5600] = new Ports.WorkItemDetails(5600, 1, "Deploy to AKS", "Active", "a", [], "All services on AKS.", "Prod on main", null, [], null, Type: "User Story");
         _t.PullRequests.Details[3944] = new Ports.PullRequestDetails(3944, "Deploy", null, "Dev", "feature/deploy", "develop", "h1", Ports.PullRequestStatus.Active, false, new Uri("https://x/pr/3944"), [5617]);
-        var pr = await _store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "feature/deploy", "develop", "dev@example.com", null, null, default);
+        var pr = await _store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "feature/deploy", "develop", "dev@example.com", null, null, null, default);
         await _store.PinAsync(pr, "m1", "h1", null, default);
-        var branch = await _store.InsertAsync("sysmin", ReviewTargets.Branch, null, "ai/5617-deploy-the-api", "develop", "dev@example.com", null, null, default);
+        var branch = await _store.InsertAsync("sysmin", ReviewTargets.Branch, null, "ai/5617-deploy-the-api", "develop", "dev@example.com", null, null, null, default);
         await _store.PinAsync(branch, "m1", "h1", null, default);
         _agent.Reply = new BrainstormReply(Findings, null, null);
         var reviewer = new ReviewSessionReviewer(_store, _t.Registry, _t.Worktrees, _agent, workItems: workItems, pullRequests: _t.PullRequests);
@@ -165,9 +165,9 @@ public sealed class ReviewSessionReviewerTests
 
         var started = (await service.StartAsync(new StartReview("sysmin", Branch: "feature/keyset"), "dev@example.com", default)).Value!;
         await reviewer.Start(started.Id);
-        var leftOver = await _store.InsertAsync("sysmin", ReviewTargets.Range, null, "h1", "m1", "dev@example.com", null, null, default);
+        var leftOver = await _store.InsertAsync("sysmin", ReviewTargets.Range, null, "h1", "m1", "dev@example.com", null, null, null, default);
         await _store.PinAsync(leftOver, "m1", "h1", null, default);
-        var chat = await _store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/deploy", "develop", "Kelvin", null, null, default);
+        var chat = await _store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/deploy", "develop", "Kelvin", null, null, null, default);
         await _store.PinAsync(chat, "m1", "h1", null, default);
         await _store.LinkChatAsync(chat, new Uri("https://chat.example/t1"), 7, default);
         await reviewer.ResumeAsync(default);
@@ -181,7 +181,7 @@ public sealed class ReviewSessionReviewerTests
 
     private async Task<long> ReviewingAsync()
     {
-        var id = await _store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/keyset", "develop", "dev@example.com", "claude-opus-5-5", "high", default);
+        var id = await _store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/keyset", "develop", "dev@example.com", "claude-opus-5-5", "high", null, default);
         await _store.PinAsync(id, "m1", "h1", null, default);
         return id;
     }

@@ -82,7 +82,7 @@ public sealed partial class ReviewSessionFixer(
             var feedback = ReviewFeedback.Render($"{session.BaseRef}", session.Summary, session.Findings, comments);
             var rules = await new RepositoryConventions(worktrees).ReadAsync(repo, session.BaseCommit ?? session.BaseRef ?? repo.BaseBranch, ct).ConfigureAwait(false);
             var turn = Guid.NewGuid();
-            var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, id, new BrainstormTurn(id, path, turn, false, Prompt(branch, feedback) + RepositoryConventions.ForWork(rules), session.Model, session.Effort, ThreadTurnKind.ReviewFix), ct)
+            var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, id, new BrainstormTurn(id, path, turn, false, Prompt(branch, feedback) + RepositoryConventions.ForWork(rules), session.Model, session.Effort, ThreadTurnKind.ReviewFix, Profile: session.Profile), ct)
                 .ConfigureAwait(false);
             if (Unanswered(reply) is { } why)
             {
@@ -100,7 +100,7 @@ public sealed partial class ReviewSessionFixer(
             catch (CommitRefusedException refused)
             {
                 // The repository's hooks are its checks: the fixer gets one more turn with what they said, never a way around them.
-                reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, id, new BrainstormTurn(id, path, turn, true, HookPrompt(refused.Output), session.Model, session.Effort, ThreadTurnKind.ReviewFix), ct)
+                reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, id, new BrainstormTurn(id, path, turn, true, HookPrompt(refused.Output), session.Model, session.Effort, ThreadTurnKind.ReviewFix, Profile: session.Profile), ct)
                     .ConfigureAwait(false);
                 if (Unanswered(reply) is { } again)
                 {

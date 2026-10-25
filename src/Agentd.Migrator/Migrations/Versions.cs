@@ -136,3 +136,6 @@ public sealed class IncidentAnalysis : SqlMigration;
 
 [Migration(2026_11_10_0001, "Messages in an incident's 🚨 thread find it by index")]
 public sealed class IncidentThreadIndex : SqlMigration;
+
+[Migration(2026_11_11_0001, "Reviews remember the model profile they run on")]
+public sealed class ReviewProfiles : SqlMigration;

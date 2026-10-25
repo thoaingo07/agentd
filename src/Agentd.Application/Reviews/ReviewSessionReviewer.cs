@@ -89,7 +89,7 @@ public sealed partial class ReviewSessionReviewer(
             var context = await WorkItemContextAsync(session, repo, cancellationToken).ConfigureAwait(false)
                 + RepositoryConventions.ForReview(await new RepositoryConventions(worktrees).ReadAsync(repo, baseCommit, cancellationToken).ConfigureAwait(false))
                 + await ReviewRubric.ForReviewAsync(worktrees, repo, baseCommit, cancellationToken).ConfigureAwait(false);
-            var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, id, new BrainstormTurn(id, worktree, Guid.NewGuid(), false, Prompt(session, repo.Name.Value, context), session.Model, session.Effort, ThreadTurnKind.ReviewSession),
+            var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, id, new BrainstormTurn(id, worktree, Guid.NewGuid(), false, Prompt(session, repo.Name.Value, context), session.Model, session.Effort, ThreadTurnKind.ReviewSession, Profile: session.Profile),
                 cancellationToken).ConfigureAwait(false);
             if (reply.UsageLimitedUntil is { } until)
             {

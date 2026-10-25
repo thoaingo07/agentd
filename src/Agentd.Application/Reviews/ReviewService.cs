@@ -93,16 +93,17 @@ public sealed partial class ReviewService(
         var defaults = jobs?.Value.Steps.TryGetValue(Jobs.JobSteps.Review, out var step) == true ? step : null;
         model ??= string.IsNullOrWhiteSpace(defaults?.Model) ? null : defaults.Model.Trim();
         effort ??= string.IsNullOrWhiteSpace(defaults?.Effort) ? null : defaults.Effort.Trim().ToLowerInvariant();
+        var profile = string.IsNullOrWhiteSpace(defaults?.Profile) ? null : defaults.Profile.Trim();   // fixed for the whole review
         var opening = new OutboundMessage(MessageKind.Info,
             $"🔍 **Review of PR !{id}** requested by {author}: {details.Title}\n`{details.SourceBranch}` → `{details.TargetBranch}` · by {details.Author} · {details.Url}\n\n" +
             (instructions is null ? string.Empty : $"Your instructions: {instructions}\n\n") +
             "I'm reading the change and will post my findings here. **Nothing goes to the PR until you choose.** Ask me anything in this thread.\n" +
-            Jobs.StepAnnouncer.ModelNote(model, effort));
+            Jobs.StepAnnouncer.ModelNote(model, effort, profile));
         var title = $"PR !{id}: {details.Title}";
         var thread = await providers.Resolve(provider).OpenConversationAsync(
             new ConversationSpec(default, default, title, repo.Value.Name, opening, $"🔍 Review: {IdeaService.Title(title)}"), ct).ConfigureAwait(false);
         var reviewId = await reviews.InsertAsync(repo.Value.Name.Value, id, details.Title, author, provider, thread.ExternalConversationId, thread.ExternalSpaceId, ct).ConfigureAwait(false);
-        var review = (await reviews.GetAsync(reviewId, ct).ConfigureAwait(false))! with { HeadCommit = details.SourceCommit, Focus = focus, Model = model, Effort = effort };
+        var review = (await reviews.GetAsync(reviewId, ct).ConfigureAwait(false))! with { HeadCommit = details.SourceCommit, Focus = focus, Model = model, Effort = effort, Profile = profile };
         await SaveAsync(review, ct).ConfigureAwait(false);
         var page = await OpenSessionAsync(review, thread, instructions, ct).ConfigureAwait(false);
 
@@ -603,7 +604,7 @@ public sealed partial class ReviewService(
 
         var worktree = await worktrees.CheckoutCommitAsync(repo, $"review-{review.Id}", head, ct).ConfigureAwait(false);
         var session = review.Session ?? Guid.NewGuid();
-        var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.Review, review.Id, new BrainstormTurn(review.Id, worktree, session, review.Session is not null, prompt, review.Model, review.Effort, ThreadTurnKind.Review), ct).ConfigureAwait(false);
+        var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.Review, review.Id, new BrainstormTurn(review.Id, worktree, session, review.Session is not null, prompt, review.Model, review.Effort, ThreadTurnKind.Review, Profile: review.Profile), ct).ConfigureAwait(false);
         review = review with { Session = session, Worktree = worktree, HeadCommit = head };
 
         if (reply.UsageLimitedUntil is { } until || reply.Text is null)

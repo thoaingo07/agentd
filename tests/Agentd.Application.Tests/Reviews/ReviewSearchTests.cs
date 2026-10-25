@@ -45,7 +45,7 @@ public sealed class ReviewSearchTests
     public async Task Bad_queries_and_paths_are_refused_and_an_unpinned_review_has_nothing_to_search()
     {
         var id = await PinnedAsync();
-        var unpinned = await _store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/x", "develop", "dev@example.com", null, null, default);
+        var unpinned = await _store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/x", "develop", "dev@example.com", null, null, null, default);
 
         Assert.AreEqual("validation", (await Search().FilesAsync(id, "  ", 10, default)).Error?.Code);
         Assert.AreEqual("validation", (await Search().TextAsync(id, "a\nb", false, 10, default)).Error?.Code);
@@ -61,7 +61,7 @@ public sealed class ReviewSearchTests
 
     private async Task<long> PinnedAsync()
     {
-        var id = await _store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/x", "develop", "dev@example.com", null, null, default);
+        var id = await _store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/x", "develop", "dev@example.com", null, null, null, default);
         await _store.PinAsync(id, "m1", "h1", null, default);
         return id;
     }

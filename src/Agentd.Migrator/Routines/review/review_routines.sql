@@ -26,15 +26,18 @@ RETURNS SETOF agentd.pr_reviews
 LANGUAGE sql STABLE
 AS $$ SELECT * FROM agentd.pr_reviews WHERE provider = p_provider AND thread_id = p_thread_id $$;
 
+DROP FUNCTION IF EXISTS agentd.pr_review_update(bigint, text, text, text, uuid, text, text, text, jsonb, int[]);
+
+-- p_profile: the model profile the review's turns run on (NULL: the server's Claude); its session lives there.
 CREATE OR REPLACE FUNCTION agentd.pr_review_update(
     p_id bigint, p_status text, p_head_commit text, p_focus text, p_session_id uuid, p_model text, p_effort text,
-    p_worktree_path text, p_result jsonb, p_posted_threads int[])
+    p_worktree_path text, p_result jsonb, p_posted_threads int[], p_profile text)
 RETURNS void
 LANGUAGE sql
 AS $$
     UPDATE agentd.pr_reviews
        SET status = p_status, head_commit = p_head_commit, focus = p_focus, session_id = p_session_id, model = p_model,
-           effort = p_effort, worktree_path = p_worktree_path, result = p_result, posted_threads = p_posted_threads, updated_at = now()
+           effort = p_effort, profile = p_profile, worktree_path = p_worktree_path, result = p_result, posted_threads = p_posted_threads, updated_at = now()
      WHERE id = p_id;
     INSERT INTO agentd.events (job_id, type, payload) VALUES (NULL, 'review.updated', jsonb_build_object('reviewId', p_id, 'status', p_status));
 $$;

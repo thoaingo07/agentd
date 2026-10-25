@@ -131,7 +131,7 @@ public sealed class ReviewSessionAsks(IReviewSessionStore store, IRepositoryRegi
                 .Where(a => a.Id == (ask.ThreadId ?? ask.Id) || a.ThreadId == (ask.ThreadId ?? ask.Id)).OrderBy(a => a.Id).ToList();
             var root = thread.FirstOrDefault(a => a.ThreadId is null) ?? ask;
             BrainstormTurn Turn(Guid agentSession, bool resume, string prompt) =>
-                new(root.Id, worktree, agentSession, resume, prompt, session.Model, session.Effort, ThreadTurnKind.ReviewAsk);
+                new(root.Id, worktree, agentSession, resume, prompt, session.Model, session.Effort, ThreadTurnKind.ReviewAsk, Profile: session.Profile);
 
             BrainstormReply reply;
             if (ask.ThreadId is null)

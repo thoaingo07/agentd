@@ -1,12 +1,15 @@
 -- Review sessions (docs/architect/review-sessions.md) and their comments and questions.
 
+DROP FUNCTION IF EXISTS agentd.review_session_insert(text, text, int, text, text, text, text, text);
+
+-- p_profile: the model profile every turn of the review runs on (NULL: the server's Claude).
 CREATE OR REPLACE FUNCTION agentd.review_session_insert(p_repo text, p_target text, p_pull_request_id int, p_head_ref text, p_base_ref text,
-                                                        p_created_by text, p_model text, p_effort text)
+                                                        p_created_by text, p_model text, p_effort text, p_profile text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
-    INSERT INTO agentd.review_sessions (repo, target, pull_request_id, head_ref, base_ref, created_by, model, effort)
-    VALUES (p_repo, p_target, p_pull_request_id, p_head_ref, p_base_ref, p_created_by, p_model, p_effort)
+    INSERT INTO agentd.review_sessions (repo, target, pull_request_id, head_ref, base_ref, created_by, model, effort, profile)
+    VALUES (p_repo, p_target, p_pull_request_id, p_head_ref, p_base_ref, p_created_by, p_model, p_effort, p_profile)
     RETURNING id
 $$;
 

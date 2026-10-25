@@ -142,7 +142,7 @@ public sealed class ReviewSessionRecheckerTests
 
     private async Task<long> ReadyAsync()
     {
-        var id = await _store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/x", "develop", "dev@example.com", null, null, default);
+        var id = await _store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/x", "develop", "dev@example.com", null, null, null, default);
         await _store.PinAsync(id, "m1", "h1", null, default);
         await _store.AddFindingsAsync(id, [
             new SessionFinding("breaks", "src/Sync.cs", 41, "Unbounded read", "Large tables.", "Page by key."),

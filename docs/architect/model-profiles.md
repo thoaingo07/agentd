@@ -142,7 +142,7 @@ manage `AnthropicCompatible` profiles and the per-step routing through `SetupSer
 | `PUT /models/profiles` | add or change a profile: a name of `[a-z0-9-]`, an https (or loopback) `BaseUrl`, models; the key is stored as the secret `Models:Profiles:<name>:ApiKey` and is required the first time, empty keeps it |
 | `POST /models/profiles/test` | one test prompt through Claude Code with the profile's environment (the saved key when none is sent), never the subscription token |
 | `DELETE /models/profiles/{name}` | `409` while a step uses it; otherwise removes the profile and its key |
-| `PUT /models/steps` | `plan`, `implement`, `fix`, `handoff`, `review`, `chat`: empty values clear; `review` and `chat` run on Claude, so they take no profile |
+| `PUT /models/steps` | `plan`, `implement`, `fix`, `handoff`, `review`, `chat`: empty values clear; `chat` runs on Claude, so it takes no profile; `review` may name one |
 
 Changes are written to `agentd.json` and need a restart (the response says `restartRequired`); environment variables
 still override the file.
@@ -167,6 +167,12 @@ still override the file.
 > - `ProfileSessions` implements §4: each profile has its own session per job, started with a handoff and resumed
 >   after that. The job's own session is recorded as profile `default`; a session that missed turns gets a catch-up
 >   note.
+> - **Reviews on a profile (2026-10-24):** `Jobs:Steps:review:Profile` runs reviews on another provider (a review page,
+>   a chat `!review`, its questions, re-checks and Fix it). A review keeps the profile it started on (the `profile`
+>   column of `review_sessions` and `pr_reviews`): a profile has its own `CLAUDE_CONFIG_DIR`, so a resumed turn only
+>   finds its session there, and changing the setting doesn't break reviews already running. `BrainstormTurn.Profile`
+>   → `ClaudeBrainstormAgent` applies `ProfileEnvironment` like the job runner, and the profile's model wins over
+>   `Claude:Model`. `chat` still runs on Claude.
 > - Still Phase 6: fallback, breakers, budgets, cost, and the Codex/Gemini runners.
 
 

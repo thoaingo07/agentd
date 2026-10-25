@@ -38,7 +38,8 @@ public sealed record Review(
     string? Effort,
     string? Worktree,
     ReviewResult? Result,
-    IReadOnlyList<int> PostedThreads);
+    IReadOnlyList<int> PostedThreads,
+    string? Profile = null);
 
 /// <summary>
 /// The agent's latest findings and its summary of the PR. Once posted, <paramref name="MainThread"/> is the PR thread

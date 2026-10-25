@@ -16,7 +16,7 @@ const stepInfo: Record<string, { title: string; hint: string; claudeOnly?: boole
   implement: { title: 'Implement', hint: 'writes the code, until the PR' },
   fix: { title: 'Fix', hint: 'answers review comments on the PR' },
   handoff: { title: 'Handoff', hint: 'hands the job over to a person' },
-  review: { title: 'Review', hint: '!review: runs on Claude', claudeOnly: true },
+  review: { title: 'Review', hint: 'review pages and !review; a review stays on the provider it started on' },
   chat: { title: 'Chat', hint: '!chat: runs on Claude', claudeOnly: true },
 }
 const efforts = ['low', 'medium', 'high', 'xhigh', 'max']

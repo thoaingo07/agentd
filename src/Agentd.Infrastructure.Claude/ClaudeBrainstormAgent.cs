@@ -11,7 +11,7 @@ namespace Agentd.Infrastructure.Claude;
 /// Brainstorm turns with Claude Code: read-only tools only (no edits, no agentd MCP tools, no MCP at all), in the
 /// idea's detached checkout; <c>--model</c> / <c>--effort</c> from the idea. The reply is the session's final message.
 /// </summary>
-public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, PromptRecorder? prompts = null) : IBrainstormAgent
+public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, PromptRecorder? prompts = null, IOptions<Application.Jobs.ModelsOptions>? models = null) : IBrainstormAgent
 {
     public const int MaxTurns = 40;
 
@@ -122,7 +122,8 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
         };
         // Every thread turn is read-only except Fix it, which edits its own checkout (agentd commits and pushes, never the agent).
         args.AddRange(turn.Kind == ThreadTurnKind.ReviewFix ? ["--permission-mode", "acceptEdits"] : ["--disallowedTools", "Edit,Write,MultiEdit,NotebookEdit"]);
-        if ((turn.Model ?? o.Model) is { Length: > 0 } model)
+        // On another provider's profile the default is the profile's own model (ANTHROPIC_MODEL), never a Claude model name.
+        if ((turn.Model ?? (turn.Profile is null ? o.Model : null)) is { Length: > 0 } model)
         {
             args.AddRange(["--model", model]);
         }
@@ -215,7 +216,14 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
         }
 
         psi.Environment.Clear();
-        foreach (var (key, value) in SafeEnvironment.Build(Environment.GetEnvironmentVariables(), o))
+        var env = SafeEnvironment.Build(Environment.GetEnvironmentVariables(), o);
+        if (turn.Profile is { } name)
+        {
+            var profile = (models is not null && models.Value.Profiles.TryGetValue(name, out var p) ? p : null) ?? throw new InvalidOperationException($"Agentd:Models:Profiles:{name} isn't configured.");
+            ProfileEnvironment.Apply(env, name, profile, o);
+        }
+
+        foreach (var (key, value) in env)
         {
             psi.Environment[key] = value;
         }

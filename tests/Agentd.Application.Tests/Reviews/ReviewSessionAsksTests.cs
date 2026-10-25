@@ -175,7 +175,7 @@ public sealed class ReviewSessionAsksTests
 
     private async Task<long> SessionAsync()
     {
-        var id = await _store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/keyset", "develop", "dev@example.com", "claude-opus-5-5", "high", default);
+        var id = await _store.InsertAsync("sysmin", ReviewTargets.Branch, null, "feature/keyset", "develop", "dev@example.com", "claude-opus-5-5", "high", null, default);
         await _store.PinAsync(id, "m1", "h1", null, default);
         await _store.SetStatusAsync(id, ReviewSessionStatus.Ready, null, null, default);
         return id;
