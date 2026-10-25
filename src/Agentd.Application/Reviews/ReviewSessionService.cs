@@ -21,8 +21,9 @@ namespace Agentd.Application.Reviews;
 /// <param name="Effort">low … max; none = the review step's default.</param>
 /// <param name="Focus">What to look at most, e.g. "security, tests" (like <c>!review --focus</c>).</param>
 /// <param name="Instructions">Anything else for the reviewer (like <c>!review</c>'s free text).</param>
+/// <param name="Profile">The model profile to run on (agentd's own reviews, e.g. the cross-check); none = the review step's.</param>
 public sealed record StartReview(string Repository, int? PullRequestId = null, string? Branch = null, string? Base = null, string? Head = null,
-    string? Model = null, string? Effort = null, string? Focus = null, string? Instructions = null);
+    string? Model = null, string? Effort = null, string? Focus = null, string? Instructions = null, string? Profile = null);
 
 /// <summary>
 /// A review started from chat: the conversation's <paramref name="Link"/>, and for a PR's <c>!review</c> the chat review
@@ -93,7 +94,7 @@ public sealed class ReviewSessionService(
         var (target, headRef, baseRef, baseCommit, headCommit) = pinned.Value;
         var defaults = jobs?.Value.Steps.TryGetValue(JobSteps.Review, out var step) == true ? step : null;
         var id = await store.InsertAsync(repo.Name.Value, target, request.PullRequestId, headRef, baseRef, createdBy,
-            Blank(request.Model) ?? Blank(defaults?.Model), (Blank(request.Effort) ?? Blank(defaults?.Effort))?.ToLowerInvariant(), Blank(defaults?.Profile), cancellationToken).ConfigureAwait(false);
+            Blank(request.Model) ?? Blank(defaults?.Model), (Blank(request.Effort) ?? Blank(defaults?.Effort))?.ToLowerInvariant(), Blank(request.Profile) ?? Blank(defaults?.Profile), cancellationToken).ConfigureAwait(false);
         await store.PinAsync(id, baseCommit, headCommit, null, cancellationToken).ConfigureAwait(false);
         if ((Blank(request.Focus) ?? Blank(request.Instructions)) is not null)
         {

@@ -374,6 +374,9 @@ public sealed partial class GitWorktreeManager(GitCli git, IOptions<GitOptions> 
         return (await git.RunAsync(path, ["rev-parse", "HEAD"], cancellationToken).ConfigureAwait(false)).StandardOutput;
     }
 
+    public async Task<string> HeadCommitAsync(WorktreePath worktree, CancellationToken cancellationToken) =>
+        (await git.RunAsync(worktree.Value, ["rev-parse", "HEAD"], cancellationToken).ConfigureAwait(false)).StandardOutput;
+
     public async Task PushHeadAsync(string path, string branch, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);

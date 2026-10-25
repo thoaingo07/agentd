@@ -381,3 +381,41 @@ with integration tests, including parallel callers for decisions and comments on
    - later: Send to an agentd job's agent (a fix round in its session).
 
 The PR Monitor and the system monitor come after, opening sessions for the fixes they propose.
+
+## 10. The cross-check: reviewers on other models before a job's PR (added 2026-10-24)
+
+A job's coder can't be the only check on its work: a reviewer on the same model tends to agree with it. With
+`Jobs:CrossCheck` on, a job's `finish` is checked by reviewers on **other** models before agentd pushes and opens the PR
+(`Application/Reviews/CrossCheck.cs`, called by `FinishWorkHandler`):
+
+1. **When:** the job's first PR only. A fix round on an open PR and the hand-off's knowledge PR skip it (their PR is
+   reviewed on Azure DevOps).
+2. **What:** the job's committed work, from where it left the base branch (`merge-base origin/<base> HEAD`) to its
+   `HEAD`, as a range review session per reviewer (`created_by` `agentd`; each on the Reviews page by its link). Every
+   reviewer runs in parallel with its own `Model`, `Effort` and `Profile` (§3 and [model-profiles.md](model-profiles.md)),
+   the rubric and the target branch's `AGENTS.md` and review rules. The work item is named in the instructions.
+3. **Merge (no model):** the same file, area and a line within 3 is one finding, listed with every reviewer who
+   reported it and the worst severity; two reviewers agreeing makes it high confidence. Blockers first.
+4. **Gate:** any blocker sends `finish` back to the coder (`cross_check`, like unread messages: the blockers with
+   where, why, the fix and the rule). The coder fixes and calls `finish` again, or says in the PR description why a
+   blocker is wrong. At most `MaxRounds` (2) times; after that the PR opens anyway.
+5. **The PR description** gets a **Cross-check** section: who reviewed (linked), the round, the merged findings as a
+   table, and "the developer decides" for blockers still open. A reviewer that fails or doesn't finish within `Timeout`
+   is named; with none left, the section says the cross-check didn't run, and the PR still opens.
+6. **The job thread** hears each round: who reviews, and how many blockers went back.
+
+```jsonc
+"Jobs": {
+  "Steps": { "implement": { "Model": "claude-opus-5-5" } },
+  "CrossCheck": {
+    "Enabled": true,
+    "Reviewers": [ { "Profile": "deepseek" }, { "Model": "claude-sonnet-5-5" } ],
+    "MaxRounds": 2,
+    "Timeout": "00:12:00"   // under the agent's MCP tool timeout (15 minutes): finish waits for it
+  }
+}
+```
+
+Startup fails when it's on with no reviewers, a reviewer names an unknown profile, or a reviewer is the implement
+step's own profile and model. Rounds are counted per job in the process, so a restart may give a job extra rounds,
+never fewer checks.

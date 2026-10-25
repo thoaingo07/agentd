@@ -5,10 +5,13 @@ using Agentd.Domain.Jobs.ValueObjects;
 
 namespace Agentd.Application.Jobs;
 
-/// <summary>The agent called <c>finish</c>: record the PR draft and publish the pull request.</summary>
+/// <summary>
+/// The agent called <c>finish</c>: record the PR draft and publish the pull request. With the cross-check on, reviewers on
+/// other models check the branch first, and blockers send it back to the agent (<see cref="Reviews.CrossCheck"/>).
+/// </summary>
 public sealed record FinishWork(JobId JobId, string Title, string Description, string Summary);
 
-public sealed class FinishWorkHandler(IJobRepository jobs, ICommandHandler<PublishPullRequest, PullRequestRef> publish)
+public sealed class FinishWorkHandler(IJobRepository jobs, ICommandHandler<PublishPullRequest, PullRequestRef> publish, Reviews.CrossCheck? crossCheck = null)
     : ICommandHandler<FinishWork, PullRequestRef>
 {
     public async Task<Result<PullRequestRef>> Handle(FinishWork command, CancellationToken cancellationToken)
@@ -47,7 +50,17 @@ public sealed class FinishWorkHandler(IJobRepository jobs, ICommandHandler<Publi
                 : taken.Error;
         }
 
-        var finished = job.Finish(draft.Value);
+        if (crossCheck is not null && await crossCheck.RunAsync(job, cancellationToken).ConfigureAwait(false) is { } checkedBy)
+        {
+            if (checkedBy.Blocked is { } blockers)
+            {
+                return new DomainError("cross_check", blockers);
+            }
+
+            draft = PullRequestDraft.Create(command.Title, $"{command.Description?.Trim()}\n\n{checkedBy.Summary}".Trim(), command.Summary);
+        }
+
+        var finished = job.Finish(draft.Value!);
         if (!finished.IsSuccess)
         {
             return finished.Error;

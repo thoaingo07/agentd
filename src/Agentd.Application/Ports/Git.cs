@@ -111,6 +111,9 @@ public interface IWorktreeManager
     /// </summary>
     Task PushHeadAsync(string path, string branch, CancellationToken cancellationToken);
 
+    /// <summary>The commit the worktree's HEAD is on (its committed work; uncommitted changes aren't in it).</summary>
+    Task<string> HeadCommitAsync(WorktreePath worktree, CancellationToken cancellationToken);
+
     /// <summary>What changes from <paramref name="baseCommit"/> to <paramref name="headCommit"/> in the managed clone; over <paramref name="maxBytes"/>, only the file list.</summary>
     Task<BranchDiff> DiffCommitsAsync(Repository repository, string baseCommit, string headCommit, int maxBytes, CancellationToken cancellationToken);
 
