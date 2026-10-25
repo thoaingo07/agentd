@@ -52,7 +52,9 @@ secret write-only:
 each organization's `Projects`. A work item number is unique only within its organization, so each job records its
 organization, and a work item goes only to a repository in that organization (its `repo:` tag or area path chooses among
 them). Everything about it (reading, the claim tag, comments, created tasks) happens in that organization, with its sign-in.
-`agentd doctor` lists how many are waiting in each project.
+`agentd doctor` lists how many are waiting in each project. In Settings → Azure DevOps → **Other organizations**, an
+organization's **Projects to poll** set this list, and **The sign-in above** adds projects without a sign-in of its own (the
+default organization's extra projects too); **Test** runs the work item query in each project.
 
 Repository URLs can be SSH or HTTPS (`https://dev.azure.com/myorg/MyProject/_git/my-repo`); either way agentd reaches
 Azure DevOps over HTTPS with that sign-in, so no SSH key is needed (`Git:AzureDevOpsOverHttps = false` keeps SSH for SSH

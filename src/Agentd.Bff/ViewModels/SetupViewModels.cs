@@ -49,13 +49,16 @@ public sealed record DatabaseStepVm(SecretStatusVm ConnectionString);
 public sealed record AzureDevOpsStepVm(string? Organization, string? Project, string Auth, SecretStatusVm Pat, string? TenantId, string? ClientId, SecretStatusVm ClientSecret,
     IReadOnlyList<OrganizationVm> Organizations);
 
-/// <summary>An organization's own sign-in: <c>Auth</c> as above; the PAT and client secret as statuses only.</summary>
-public sealed record OrganizationVm(string Name, string Auth, string? TenantId, string? ClientId, SecretStatusVm Pat, SecretStatusVm ClientSecret)
+/// <summary>
+/// An organization's own settings: <c>Auth</c> as above or <c>Default</c> (the sign-in above); the PAT and client secret as
+/// statuses only; the projects agentd polls there.
+/// </summary>
+public sealed record OrganizationVm(string Name, string Auth, string? TenantId, string? ClientId, SecretStatusVm Pat, SecretStatusVm ClientSecret, IReadOnlyList<string> Projects)
 {
     public static OrganizationVm From(Application.Setup.OrganizationView o)
     {
         ArgumentNullException.ThrowIfNull(o);
-        return new(o.Name, o.Auth, o.TenantId, o.ClientId, SecretStatusVm.From(o.Pat), SecretStatusVm.From(o.ClientSecret));
+        return new(o.Name, o.Auth, o.TenantId, o.ClientId, SecretStatusVm.From(o.Pat), SecretStatusVm.From(o.ClientSecret), o.Projects ?? []);
     }
 }
 

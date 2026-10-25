@@ -7,17 +7,23 @@ import CheckResult from './CheckResult.vue'
 import SecretField from './SecretField.vue'
 import { useSetupStore } from '../stores/setup'
 
-/** Organizations that sign in their own way (another tenant's service principal, their own PAT); the others use the default above. */
+/**
+ * Organizations with their own settings: a sign-in of their own (another tenant's service principal, their own PAT) and/or
+ * projects whose tagged work items agentd picks up. The others, and "Default", use the sign-in above.
+ */
 const setup = useSetupStore()
-const auths: Record<string, string> = { ServicePrincipal: 'Service principal', Pat: 'Personal access token', Entra: 'Entra sign-in', AzCli: 'az login' }
+const auths: Record<string, string> = { ServicePrincipal: 'Service principal', Pat: 'Personal access token', Entra: 'Entra sign-in', AzCli: 'az login', Default: 'The sign-in above' }
 const editing = ref<'new' | string | null>(null)
-const form = reactive({ name: '', auth: 'ServicePrincipal', tenantId: '', clientId: '', pat: '', clientSecret: '' })
+const form = reactive({ name: '', auth: 'ServicePrincipal', tenantId: '', clientId: '', pat: '', clientSecret: '', projects: '' })
 const busy = ref<string | null>(null)
 const check = ref<StepCheck | null>(null)
 const error = ref<string | null>(null)
 
 function edit(org: AdoOrganization | null): void {
-  Object.assign(form, { name: org?.name ?? '', auth: org?.auth ?? 'ServicePrincipal', tenantId: org?.tenantId ?? '', clientId: org?.clientId ?? '', pat: '', clientSecret: '' })
+  Object.assign(form, {
+    name: org?.name ?? '', auth: org?.auth ?? 'ServicePrincipal', tenantId: org?.tenantId ?? '', clientId: org?.clientId ?? '', pat: '', clientSecret: '',
+    projects: (org?.projects ?? []).join(', '),
+  })
   editing.value = org?.name ?? 'new'
   check.value = null
   error.value = null
@@ -29,6 +35,7 @@ const input = () => {
   return {
     name: form.name.trim(), auth: form.auth, pat: form.auth === 'Pat' ? form.pat : null, clientSecret: principal ? form.clientSecret : null,
     tenantId: principal || form.auth === 'Entra' ? form.tenantId.trim() || null : null, clientId: principal ? form.clientId.trim() : null,
+    projects: form.projects.split(',').map((p) => p.trim()).filter((p) => p.length > 0),
   }
 }
 
@@ -51,11 +58,11 @@ const save = () => run('save', async () => {
   await setup.saveOrganization(input())
   Object.assign(form, { pat: '', clientSecret: '' })   // write-only: secrets aren't kept in the page
   editing.value = null
-  return `${form.name.trim()} saved: it signs in its own way from the next restart.`
+  return `${form.name.trim()} saved: it applies from the next restart.`
 })
 const remove = (name: string) => run(`remove:${name}`, async () => {
   await setup.removeOrganization(name)
-  return `${name} signs in with the default settings again.`
+  return `${name} is back to the default settings (and no projects of its own).`
 })
 const secretSet = (o: AdoOrganization) => (o.auth === 'Pat' ? o.pat.set : o.auth === 'ServicePrincipal' ? o.clientSecret.set : true)
 </script>
@@ -67,7 +74,8 @@ const secretSet = (o: AdoOrganization) => (o.auth === 'Pat' ? o.pat.set : o.auth
     </h3>
     <p class="text-sm text-muted">
       Repositories in another organization sign in with the settings above, unless that organization has its own here,
-      for example a service principal in another Entra tenant. Its work, pull requests, builds and git then use it.
+      for example a service principal in another Entra tenant. Its work, pull requests, builds and git then use it. Its
+      projects are where agentd also picks up tagged work items; the default organization can add projects here too.
     </p>
     <ul
       v-if="setup.azureDevOps?.organizations.length"
@@ -79,7 +87,7 @@ const secretSet = (o: AdoOrganization) => (o.auth === 'Pat' ? o.pat.set : o.auth
         class="flex flex-wrap items-center gap-3 rounded-box border border-base-300 p-3 text-sm"
       >
         <span class="font-mono font-semibold">{{ o.name }}</span>
-        <span class="text-muted">{{ auths[o.auth] ?? o.auth }}<template v-if="o.clientId"> · {{ o.clientId }}</template></span>
+        <span class="text-muted">{{ auths[o.auth] ?? o.auth }}<template v-if="o.clientId"> · {{ o.clientId }}</template><template v-if="o.projects.length"> · polls {{ o.projects.join(', ') }}</template></span>
         <span :class="secretSet(o) ? 'badge badge-success badge-sm' : 'badge badge-warning badge-sm'">
           {{ secretSet(o) ? 'ready' : 'no secret' }}
         </span>
@@ -162,6 +170,16 @@ const secretSet = (o: AdoOrganization) => (o.auth === 'Pat' ? o.pat.set : o.auth
           >
         </label>
       </div>
+      <label class="grid gap-1">
+        <span class="text-sm font-medium">Projects to poll <span class="text-muted">(comma-separated, optional)</span></span>
+        <input
+          v-model="form.projects"
+          class="input w-full"
+          autocomplete="off"
+          placeholder="Shop, Ops"
+        >
+        <span class="text-xs text-muted">Tagged work items there go to this organization's repositories. With the sign-in above, at least one.</span>
+      </label>
       <SecretField
         v-if="form.auth === 'ServicePrincipal'"
         v-model="form.clientSecret"
