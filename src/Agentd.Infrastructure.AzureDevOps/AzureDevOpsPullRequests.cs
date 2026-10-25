@@ -174,6 +174,32 @@ public sealed class AzureDevOpsPullRequests(HttpClient http) : IPullRequestServi
         }
     }
 
+    public async Task<IReadOnlyList<ReviewRequest>> ListReviewRequestsAsync(string organization, Guid reviewerId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(organization);
+        var list = await AdoHttp.GetAsync(http,
+            $"{Esc(organization.Trim())}/_apis/git/pullrequests?searchCriteria.reviewerId={reviewerId}&searchCriteria.status=active&$top={MaxReviewRequests}&api-version={ApiVersion}",
+            cancellationToken).ConfigureAwait(false);
+        return [.. (list?["value"]?.AsArray() ?? []).OfType<JsonNode>().Select(pr => new ReviewRequest(
+            organization.Trim().ToLowerInvariant(),
+            pr["repository"]?["project"]?["name"]?.GetValue<string>() ?? string.Empty,
+            pr["repository"]?["name"]?.GetValue<string>() ?? string.Empty,
+            pr["pullRequestId"]!.GetValue<int>(),
+            pr["title"]?.GetValue<string>() ?? string.Empty,
+            pr["lastMergeSourceCommit"]?["commitId"]?.GetValue<string>(),
+            pr["isDraft"]?.GetValue<bool>() ?? false))];
+    }
+
+    /// <summary>The PRs read per organization and pass; a reviewer added to more waits for the next passes.</summary>
+    public const int MaxReviewRequests = 100;
+
+    public async Task SetVoteAsync(Repository repository, int pullRequestId, Guid reviewerId, PullRequestVote vote, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        await SendAsync(http, HttpMethod.Put, $"{Base(repository)}/pullrequests/{pullRequestId}/reviewers/{reviewerId}?api-version={ApiVersion}",
+            new JsonObject { ["vote"] = (int)vote }, "application/json", cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<int> CreateThreadAsync(Repository repository, int pullRequestId, string text, string? filePath, int? line, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repository);

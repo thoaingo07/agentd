@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Agentd.Application.Ports;
 using Agentd.Domain.Jobs.ValueObjects;
 using Agentd.Domain.Repositories;
 using Agentd.Infrastructure.AzureDevOps;
@@ -30,6 +31,27 @@ public sealed class PullRequestsAndAuthTests
         Assert.AreEqual("1234", body["workItemRefs"]![0]!["id"]!.GetValue<string>());
         Assert.AreEqual(4000, body["description"]!.GetValue<string>().Length);
         Assert.IsTrue(body["isDraft"]!.GetValue<bool>());
+    }
+
+    [TestMethod]
+    public async Task The_prs_a_reviewer_is_on_are_listed_across_the_organization_and_its_vote_is_set()
+    {
+        var reviewer = Guid.Parse("99999999-8888-7777-6666-555555555555");
+        var ado = new FakeAdo()
+            .On(HttpMethod.Get, "/ermsystem/_apis/git/pullrequests", HttpStatusCode.OK, """
+                {"value":[{"pullRequestId":3944,"title":"Sync","isDraft":false,"lastMergeSourceCommit":{"commitId":"h1"},"repository":{"name":"sysmin","project":{"name":"Portal"}}},
+                          {"pullRequestId":50,"title":"WIP","isDraft":true,"repository":{"name":"web","project":{"name":"Shop"}}}]}
+                """)
+            .On(HttpMethod.Put, $"{PrPath}/3944/reviewers/{reviewer}", HttpStatusCode.OK, "{}");
+        var prs = new AzureDevOpsPullRequests(ado.Client());
+
+        var requests = await prs.ListReviewRequestsAsync("ermsystem", reviewer, default);
+        await prs.SetVoteAsync(s_repo, 3944, reviewer, PullRequestVote.WaitingForAuthor, default);
+
+        Assert.AreEqual(new ReviewRequest("ermsystem", "Portal", "sysmin", 3944, "Sync", "h1", false), requests[0]);
+        Assert.IsTrue(requests[1].IsDraft);
+        StringAssert.Contains(ado.Requests[0].Url, $"searchCriteria.reviewerId={reviewer}&searchCriteria.status=active");
+        Assert.AreEqual(-5, JsonNode.Parse(ado.Requests[1].Body!)!["vote"]!.GetValue<int>());
     }
 
     [TestMethod]

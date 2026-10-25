@@ -130,6 +130,35 @@ public sealed class ReviewSessionRecheckerTests
         Assert.IsFalse(_posts.Rows.ContainsKey(id));
     }
 
+    [TestMethod]
+    public async Task The_reviewer_accounts_review_is_rechecked_as_it_and_its_vote_follows_the_open_blockers()
+    {
+        var reviewer = new AdoReviewer();
+        var asReviewer = Guid.Parse("00000000-0000-0000-0000-00000000000a");
+        _t.PullRequests.ActingAs = () => reviewer.Active ? asReviewer : _actor.Current;
+        _t.PullRequests.Details[3944] = new PullRequestDetails(3944, "Deploy", null, "Dev", "ai/x", "develop", "h1", PullRequestStatus.Active, false, new Uri("https://dev.azure.com/o/p/_git/sysmin/pullrequest/3944"));
+        var id = await ReadyAsync(ReviewOnRequest.CreatedBy);
+        Assert.IsTrue((await new ReviewSessionSend(_store, _t.Registry, _t.PullRequests, posts: _posts, reviewer: reviewer).SendAsync(id, ReviewSessionSend.ToPullRequest, default)).IsSuccess);
+        _rechecker = new(_store, _posts, _t.Registry, _t.PullRequests, _t.Worktrees, _agent, NullLogger<ReviewSessionRechecker>.Instance, null, OnBehalf(), _actor, reviewer, new OneReviewer());
+        Push("h2aaaaaa");
+        _agent.Replies.Enqueue(FirstFixed);
+
+        await RecheckAsync();
+
+        Assert.IsTrue(_t.PullRequests.ThreadsAs.All(a => a == asReviewer), "the new finding's thread too");
+        Assert.AreEqual(PullRequestThreadStatus.Fixed, _t.PullRequests.ThreadStatus[_posts.Rows[id].Posted.Findings[0].Thread!.Value]);
+        Assert.AreEqual((3944, OneReviewer.Id, PullRequestVote.WaitingForAuthor), _t.PullRequests.Votes.Single(), "No rollback is still open");
+    }
+
+    private sealed class OneReviewer : IReviewerAccounts
+    {
+        public static readonly Guid Id = Guid.Parse("99999999-8888-7777-6666-555555555555");
+
+        public IReadOnlyList<string> Organizations { get; } = ["ermsystem"];
+
+        public Task<ReviewerIdentity> WhoAsync(string organization, CancellationToken cancellationToken) => Task.FromResult(new ReviewerIdentity(organization, Id, "agentd-reviewer"));
+    }
+
     private async Task<long> SentAsync()
     {
         var id = await ReadyAsync();
@@ -140,9 +169,9 @@ public sealed class ReviewSessionRecheckerTests
         return id;
     }
 
-    private async Task<long> ReadyAsync()
+    private async Task<long> ReadyAsync(string createdBy = "dev@example.com")
     {
-        var id = await _store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/x", "develop", "dev@example.com", null, null, null, default);
+        var id = await _store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "ai/x", "develop", createdBy, null, null, null, default);
         await _store.PinAsync(id, "m1", "h1", null, default);
         await _store.AddFindingsAsync(id, [
             new SessionFinding("breaks", "src/Sync.cs", 41, "Unbounded read", "Large tables.", "Page by key."),
@@ -200,7 +229,7 @@ public sealed class ReviewSessionRecheckerTests
         }
     }
 
-    private sealed class Posts : IReviewSessionPosts
+    internal sealed class Posts : IReviewSessionPosts
     {
         public ConcurrentDictionary<long, ReviewSessionPost> Rows { get; } = new();
 

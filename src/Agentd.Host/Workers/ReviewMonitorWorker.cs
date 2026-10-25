@@ -42,6 +42,10 @@ internal sealed partial class ReviewMonitorWorker(
                         await chatReviews.ResumeAsync(stoppingToken).ConfigureAwait(false);   // chat reviews a restart interrupted
                         await scope.ServiceProvider.GetRequiredService<Application.Reviews.ReviewSessionReviewer>().ResumeAsync(stoppingToken).ConfigureAwait(false);
                         await scope.ServiceProvider.GetRequiredService<Application.Reviews.ReviewSessionRechecker>().MonitorAsync(stoppingToken).ConfigureAwait(false);   // page Sends
+                        if (scope.ServiceProvider.GetService<Application.Reviews.ReviewOnRequest>() is { } onRequest)
+                        {
+                            await onRequest.MonitorAsync(stoppingToken).ConfigureAwait(false);   // PRs the reviewer accounts were added to
+                        }
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
