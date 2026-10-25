@@ -47,6 +47,8 @@ public sealed class ReviewSessionReviewerTests
         var id = await ReviewingAsync();
         _t.Worktrees.FileTexts["AGENTS.md"] = "Never build SQL from strings.";
         _t.Worktrees.FileTexts[".agentd/reviewers/security.md"] = "Every endpoint needs an authorization policy.";
+        _t.Worktrees.FileTexts["src/AGENTS.md"] = "Handlers stay thin.";
+        _t.Worktrees.Files.AddRange(["AGENTS.md", "src/AGENTS.md", "docs/AGENTS.md"]);
         _agent.Reply = new BrainstormReply(Findings, null, null);
 
         await Reviewer().RunAsync(id, default);
@@ -56,6 +58,8 @@ public sealed class ReviewSessionReviewerTests
         StringAssert.Contains(_agent.Turns.Single().Prompt, "<reviewer-rules file=\".agentd/reviewers/security.md\">\nEvery endpoint needs an authorization policy.\n</reviewer-rules>");
         StringAssert.Contains(_agent.Turns.Single().Prompt, "<repository-rules>\nNever build SQL from strings.\n</repository-rules>");
         StringAssert.Contains(_agent.Turns.Single().Prompt, "Check the change against them too.");
+        StringAssert.Contains(_agent.Turns.Single().Prompt, "<folder-rules file=\"src/AGENTS.md\">\nHandlers stay thin.\n</folder-rules>", "the folder of the changed src/A.cs");
+        CollectionAssert.AreEqual(new[] { "m1" }, _t.Worktrees.ListedAt);
     }
 
     [TestMethod]

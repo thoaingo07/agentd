@@ -71,6 +71,29 @@ public sealed class GitWorktreeManagerTests
     }
 
     [TestMethod]
+    public async Task The_files_are_listed_at_a_branch_or_commit_with_their_folders()
+    {
+        using var box = new GitSandbox();
+        var seed = Path.Combine(box.Root, "seed2");
+        GitSandbox.Run(box.Root, "clone", box.RemotePath, seed);
+        Directory.CreateDirectory(Path.Combine(seed, "src", "Web"));
+        File.WriteAllText(Path.Combine(seed, "src", "Web", "AGENTS.md"), "web rules\n");
+        GitSandbox.Run(seed, "add", ".");
+        GitSandbox.Run(seed, "-c", "user.name=c", "-c", "user.email=c@x", "commit", "-m", "web rules");
+        var before = GitSandbox.Run(seed, "rev-parse", "HEAD~1");
+        GitSandbox.Run(seed, "push", "origin", "develop");
+        await box.Manager.EnsureCloneAsync(box.Repository, default);
+
+        var now = await box.Manager.ListFilesAsync(box.Repository, "develop", default);
+        var then = await box.Manager.ListFilesAsync(box.Repository, before, default);
+        var none = await box.Manager.ListFilesAsync(box.Repository, "no-such-branch", default);
+
+        CollectionAssert.Contains(now.ToList(), "src/Web/AGENTS.md");
+        CollectionAssert.DoesNotContain(then.ToList(), "src/Web/AGENTS.md");
+        Assert.IsEmpty(none);
+    }
+
+    [TestMethod]
     public async Task Recreating_keeps_the_path_and_moves_to_a_new_branch_from_the_latest_base()
     {
         using var box = new GitSandbox();

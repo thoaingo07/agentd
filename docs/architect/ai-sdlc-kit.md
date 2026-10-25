@@ -191,10 +191,14 @@ reviews its code (`Application/Conventions/RepositoryConventions.cs`):
 - **What:** the root `AGENTS.md`, or `CLAUDE.md` when there's none (a `CLAUDE.md` that only imports,
   like `@AGENTS.md`, has no rules of its own). Up to 24 KB; a longer file is cut at a whole line and the
   agent is told to read the rest. Other `AGENTS.md` files in subfolders are listed by path (at most 30),
-  and the agent reads the closest one to each file it touches.
+  and the agent reads the closest one to each file it touches; they count even when there's no root file.
+  A review session (the Reviews page, the cross-check) also gets the text of the folder files above the
+  changed files, closest first, up to 16 KB together (the rest stay listed). A job doesn't know yet which
+  files it will touch, and a chat `!review`'s thread prompt is written before the PR is fetched, so both
+  keep the list.
 - **From where:** the target branch, never the change (a job: `origin/<baseBranch>`; a review session: its
   pinned base commit; a chat `!review`: the PR's target branch), so a change can't rewrite the rules it's
-  held to.
+  held to. The folder files are listed at the same reference.
 - **How:** agentd puts the text in the prompt itself, the same for every runner and model, instead of
   counting on a CLI to find the file (Claude Code loads `CLAUDE.md`, others load `AGENTS.md` or nothing).
   The prompt log shows exactly what the agent was told. A Claude turn may see `CLAUDE.md` twice (its own

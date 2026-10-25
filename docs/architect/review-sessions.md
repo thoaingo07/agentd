@@ -210,7 +210,7 @@ Delivery (one PR each, under 1000 lines):
 1. `git fetch` in the repository's bare clone (agentd's SSH key), resolve and pin `base` and `head`.
 2. A read-only checkout of `head` (`worktrees/<repo>/review-<id>`), as `!review` does today.
 3. The reviewer turn: the server's Claude (or the review step's profile) with `ReviewRules`, the diff, and the repository's `AGENTS.md` (or
-   `CLAUDE.md`) from the base commit, in the prompt ([ai-sdlc-kit.md §3.1](ai-sdlc-kit.md); `.agentd/` rules
+   `CLAUDE.md`) and the `AGENTS.md` of the folders the change touches, from the base commit, in the prompt ([ai-sdlc-kit.md §3.1](ai-sdlc-kit.md); `.agentd/` rules
    come with the kit). Findings arrive as JSON (today's format) and stream into the session. What it's measured against
    (added 2026-10-12, the same for a chat `!review`):
    - **the team's review guide**: `ReviewRules` has the reviewer read `docs/reviewers/README.md` first when the
