@@ -18,15 +18,19 @@ public sealed class JobRepository(NpgsqlDataSource dataSource, IClock clock) : I
     public Task<Job?> GetAsync(JobId id, CancellationToken cancellationToken) =>
         SingleAsync("SELECT * FROM agentd.job_get($1)", cancellationToken, P(id.Value, NpgsqlDbType.Bigint));
 
-    public Task<Job?> FindActiveByWorkItemAsync(WorkItemId workItem, CancellationToken cancellationToken) =>
-        SingleAsync("SELECT * FROM agentd.job_find_active_by_work_item($1)", cancellationToken, P(workItem.Value, NpgsqlDbType.Integer));
+    public Task<Job?> FindActiveByWorkItemAsync(string? organization, WorkItemId workItem, CancellationToken cancellationToken) =>
+        SingleAsync("SELECT * FROM agentd.job_find_active_by_work_item($1, $2)", cancellationToken, P(workItem.Value, NpgsqlDbType.Integer), P(Org(organization), NpgsqlDbType.Text));
+
+    /// <summary>An organization as stored (lowercase); null for any.</summary>
+    internal static string? Org(string? organization) => string.IsNullOrWhiteSpace(organization) ? null : organization.Trim().ToLowerInvariant();
 
     public async Task<Result> AddAsync(Job job, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
         var events = job.DequeueEvents();
-        await using var cmd = dataSource.CreateCommand("SELECT id, version FROM agentd.job_insert($1, $2, $3, $4, $5, $6, $7)");
+        await using var cmd = dataSource.CreateCommand("SELECT id, version FROM agentd.job_insert($1, $2, $3, $4, $5, $6, $7, $8)");
         cmd.Parameters.Add(P(job.WorkItemId.Value, NpgsqlDbType.Integer));
+        cmd.Parameters.Add(P(job.WorkItemOrganization, NpgsqlDbType.Text));
         cmd.Parameters.Add(P(job.Repository.Value, NpgsqlDbType.Text));
         cmd.Parameters.Add(P(job.Title, NpgsqlDbType.Text));
         cmd.Parameters.Add(P(job.State.ToString(), NpgsqlDbType.Text));

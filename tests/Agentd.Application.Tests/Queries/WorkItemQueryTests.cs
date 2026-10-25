@@ -75,13 +75,13 @@ public sealed class WorkItemQueryTests
 
         public List<AgentEventDto> Events { get; init; } = [];
 
-        public Task<IReadOnlyList<Job>> ListJobsAsync(WorkItemId workItem, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Job>>([]);
+        public Task<IReadOnlyList<Job>> ListJobsAsync(string? organization, WorkItemId workItem, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Job>>([]);
 
-        public Task<IReadOnlyList<AgentEventDto>> ReadEventsAsync(WorkItemId workItem, long? after, long? before, int limit, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<AgentEventDto>> ReadEventsAsync(string? organization, WorkItemId workItem, long? after, long? before, int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AgentEventDto>>(before is { } b
                 ? Events.Where(e => e.Seq < b).TakeLast(limit).ToList()
                 : Events.Where(e => e.Seq > (after ?? 0)).Take(limit).ToList());
 
-        public Task<IReadOnlyList<PostedMessage>> ListPostedAsync(WorkItemId workItem, int limit, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<PostedMessage>>(Posted);
+        public Task<IReadOnlyList<PostedMessage>> ListPostedAsync(string? organization, WorkItemId workItem, int limit, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<PostedMessage>>(Posted);
     }
 }

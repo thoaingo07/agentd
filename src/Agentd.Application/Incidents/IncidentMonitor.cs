@@ -76,7 +76,7 @@ public sealed partial class IncidentMonitor(
 
         foreach (var incident in await store.ListAsync(IncidentStatus.Fixing, 200, ct).ConfigureAwait(false))
         {
-            var jobs = incident.WorkItemId is { } bug ? await history.ListJobsAsync(WorkItemId.From(bug), ct).ConfigureAwait(false) : [];
+            var jobs = incident.WorkItemId is { } bug ? await history.ListJobsAsync(null, WorkItemId.From(bug), ct).ConfigureAwait(false) : [];
             if (jobs.Count == 0 || jobs[^1] is not { State: Domain.Jobs.JobState.Done } job
                 || !await store.SetStatusAsync(incident.Id, IncidentStatus.Resolved, IncidentStatus.Fixing, ct).ConfigureAwait(false))
             {

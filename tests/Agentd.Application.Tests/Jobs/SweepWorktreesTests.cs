@@ -53,12 +53,12 @@ public sealed class SweepWorktreesTests
 
     private sealed class History(TestContext t, Dictionary<int, JobId> jobs) : IWorkItemHistory
     {
-        public Task<IReadOnlyList<Job>> ListJobsAsync(WorkItemId workItem, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<Job>> ListJobsAsync(string? organization, WorkItemId workItem, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Job>>(jobs.TryGetValue(workItem.Value, out var id) ? [t.Jobs.Get(id)] : []);
 
-        public Task<IReadOnlyList<Agentd.Application.Events.AgentEventDto>> ReadEventsAsync(WorkItemId workItem, long? after, long? before, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Agentd.Application.Events.AgentEventDto>> ReadEventsAsync(string? organization, WorkItemId workItem, long? after, long? before, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<PostedMessage>> ListPostedAsync(WorkItemId workItem, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PostedMessage>> ListPostedAsync(string? organization, WorkItemId workItem, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class Ideas(Dictionary<long, string> statuses) : IIdeaStore

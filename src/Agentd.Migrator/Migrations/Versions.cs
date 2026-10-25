@@ -139,3 +139,6 @@ public sealed class IncidentThreadIndex : SqlMigration;
 
 [Migration(2026_11_11_0001, "Reviews remember the model profile they run on")]
 public sealed class ReviewProfiles : SqlMigration;
+
+[Migration(2026_11_12_0001, "Jobs record their work item's organization; one active job per organization and work item")]
+public sealed class WorkItemOrg : SqlMigration;

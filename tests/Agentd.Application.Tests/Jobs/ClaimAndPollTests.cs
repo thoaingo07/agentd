@@ -38,6 +38,21 @@ public sealed class ClaimAndPollTests
     }
 
     [TestMethod]
+    public async Task A_job_records_its_repositorys_organization_and_the_same_number_in_another_organization_gets_its_own()
+    {
+        var t = new TestContext();
+        t.Registry.Repositories.Add(new(RepositoryName.From("shop"), "https://dev.azure.com/Contoso/Shop/_git/web", new AzureDevOpsRepo("Contoso", "Shop", "web"), "main", "repo:shop", []));
+        t.WorkItems.Add(1234);
+        await t.Claim().Handle(new ClaimWorkItem(WorkItemId.From(1234)), CancellationToken.None);
+
+        var other = await t.Claim().Handle(new ClaimWorkItem(WorkItemId.From(1234), Force: true, Repository: RepositoryName.From("shop")), CancellationToken.None);
+
+        Assert.IsTrue(other.IsSuccess, other.Error?.ToString());
+        CollectionAssert.AreEquivalent(new[] { "ermsystem", "contoso" }, (await t.Jobs.ListByStateAsync([JobState.Queued], CancellationToken.None)).Select(j => j.WorkItemOrganization).ToList(), "lowercase, from each repository");
+        Assert.AreEqual("shop", (await t.Jobs.FindActiveByWorkItemAsync("CONTOSO", WorkItemId.From(1234), CancellationToken.None))!.Repository.Value);
+    }
+
+    [TestMethod]
     public async Task Losing_the_claim_race_creates_no_job()
     {
         var t = new TestContext();

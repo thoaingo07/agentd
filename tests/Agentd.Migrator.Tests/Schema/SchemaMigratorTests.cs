@@ -124,6 +124,24 @@ public sealed class SchemaMigratorTests
         Assert.IsTrue(await ScalarAsync<bool>(db, "SELECT to_regclass('agentd.pr_watch_messages') IS NOT NULL"));
     }
 
+    [TestMethod]
+    public async Task Existing_jobs_take_their_repositorys_organization_as_their_work_items()
+    {
+        var cs = await PostgresFixture.CreateDatabaseAsync("fm_work_item_org");
+        await Migrate(cs);
+        await using var db = NpgsqlDataSource.Create(cs);
+        await ExecuteAsync(db, SqlResources.Read("Migrations/202611120001_work_item_org.down.sql"));   // back to before organizations
+        await ExecuteAsync(db, """
+            INSERT INTO agentd.repositories (name, remote_url, organization, project, repo, base_branch) VALUES ('shop', 'https://dev.azure.com/Contoso/Shop/_git/web', 'Contoso', 'Shop', 'web', 'main');
+            INSERT INTO agentd.jobs (work_item_id, repo, title, state) VALUES (7, 'shop', 'a', 'Queued'), (7, 'gone', 'b', 'Done');
+            """);
+
+        await ExecuteAsync(db, SqlResources.Read("Migrations/202611120001_work_item_org.up.sql"));
+
+        Assert.AreEqual("contoso", await ScalarAsync<string>(db, "SELECT work_item_org FROM agentd.jobs WHERE repo = 'shop'"), "lowercase, from the repository");
+        Assert.AreEqual(string.Empty, await ScalarAsync<string>(db, "SELECT work_item_org FROM agentd.jobs WHERE repo = 'gone'"), "a removed repository's job: unknown");
+    }
+
     private static async Task ExecuteAsync(NpgsqlDataSource db, string sql)
     {
         await using var cmd = db.CreateCommand(sql);

@@ -36,11 +36,6 @@ public sealed class ClaimWorkItemHandler(
     public async Task<Result<JobId>> Handle(ClaimWorkItem command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (await jobs.FindActiveByWorkItemAsync(command.WorkItemId, cancellationToken).ConfigureAwait(false) is { } active)
-        {
-            return DomainError.Conflict($"Work item {command.WorkItemId} already has active job {active.Id}.");
-        }
-
         var item = await workItems.GetAsync(command.WorkItemId.Value, cancellationToken).ConfigureAwait(false);
         if (item is null)
         {
@@ -65,6 +60,12 @@ public sealed class ClaimWorkItemHandler(
         switch (match)
         {
             case RepositoryMatch.Matched { Repository: var repository }:
+                // The work item is in its repository's organization: a number is unique only there.
+                if (await jobs.FindActiveByWorkItemAsync(repository.AzureDevOps.Organization, command.WorkItemId, cancellationToken).ConfigureAwait(false) is { } active)
+                {
+                    return DomainError.Conflict($"Work item {command.WorkItemId} already has active job {active.Id}.");
+                }
+
                 // The claim tag and the comment go under the work item's Assigned To when they've connected.
                 var assignee = onBehalf is null ? null : await onBehalf.ResolveAsync(item.AssignedToId, item.AssignedTo, null, cancellationToken).ConfigureAwait(false);
                 using (actor?.Begin(assignee))
@@ -74,7 +75,7 @@ public sealed class ClaimWorkItemHandler(
                         return DomainError.Conflict($"Work item {item.Id} changed while claiming it; will retry on the next poll.");
                     }
 
-                    var job = Job.Create(command.WorkItemId, repository.Name, item.Title, clock);
+                    var job = Job.Create(command.WorkItemId, repository.Name, item.Title, clock, repository.AzureDevOps.Organization);
                     var added = await jobs.AddAsync(job, cancellationToken).ConfigureAwait(false);
                     if (!added.IsSuccess)
                     {

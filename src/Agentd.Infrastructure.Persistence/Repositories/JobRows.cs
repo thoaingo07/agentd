@@ -65,6 +65,7 @@ internal static class JobRows
             Str("plan_estimate") is { } estimate ? JsonSerializer.Deserialize<PlanEstimate>(estimate, s_json) : null,
             r.GetInt32(r.GetOrdinal("fix_rounds")),
             Str("review_state") is { } review ? JsonSerializer.Deserialize<ReviewState>(review, s_json) : null,
-            Enum.Parse<HandoffStatus>(r.GetString(r.GetOrdinal("handoff_status"))));
+            Enum.Parse<HandoffStatus>(r.GetString(r.GetOrdinal("handoff_status"))),
+            r.GetString(r.GetOrdinal("work_item_org")));
     }
 }

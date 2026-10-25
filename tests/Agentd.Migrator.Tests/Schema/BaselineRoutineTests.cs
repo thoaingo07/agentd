@@ -25,7 +25,7 @@ public sealed class BaselineRoutineTests
     [TestMethod]
     public async Task Job_insert_returns_id_and_version_1_and_records_events()
     {
-        await using var cmd = s_db.CreateCommand("SELECT id, version FROM agentd.job_insert($1, 'sysmin', 'Fix', 'Queued', 1, now(), $2)");
+        await using var cmd = s_db.CreateCommand("SELECT id, version FROM agentd.job_insert($1, 'ermsystem', 'sysmin', 'Fix', 'Queued', 1, now(), $2)");
         cmd.Parameters.Add(new NpgsqlParameter { Value = 1234, NpgsqlDbType = NpgsqlDbType.Integer });
         cmd.Parameters.Add(new NpgsqlParameter { Value = """[{"type":"JobQueued","payload":{"x":1}}]""", NpgsqlDbType = NpgsqlDbType.Jsonb });
         await using var reader = await cmd.ExecuteReaderAsync();
