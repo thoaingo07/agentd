@@ -102,3 +102,15 @@ internal static class AdoHttp
         }
     }
 }
+
+/// <summary>Who a sign-in is in an organization (<c>connectionData</c>, which any member may read).</summary>
+public static class AdoConnection
+{
+    /// <summary>The signed-in identity's display name; throws <see cref="AdoException"/> when the organization refuses it.</summary>
+    public static async Task<string> WhoAsync(HttpClient http, string organization, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(organization);
+        var data = await AdoHttp.GetAsync(http, $"{Uri.EscapeDataString(organization.Trim())}/_apis/connectionData", ct).ConfigureAwait(false);
+        return data?["authenticatedUser"]?["providerDisplayName"]?.GetValue<string>() is { Length: > 0 } name ? name : "an identity it knows";
+    }
+}

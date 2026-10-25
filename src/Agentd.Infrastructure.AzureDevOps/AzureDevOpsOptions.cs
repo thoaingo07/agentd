@@ -45,4 +45,25 @@ public sealed class AzureDevOpsOptions
     public string? ClientSecret { get; set; }
 
     public Uri BaseUrl { get; set; } = new("https://dev.azure.com/");
+
+    /// <summary>
+    /// Organizations that sign in their own way (another tenant's service principal, a PAT, …), by name, e.g.
+    /// <c>Agentd:AzureDevOps:Organizations:contoso:ClientId</c>; the others use the settings above. Every call goes to one
+    /// organization (its URL names it), so a repository's PRs, builds and git use its organization's sign-in.
+    /// </summary>
+    public Dictionary<string, AzureDevOpsSignIn> Organizations { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>One organization's own sign-in (<see cref="AzureDevOpsOptions.Organizations"/>); secrets from secrets/env/Key Vault only.</summary>
+public sealed class AzureDevOpsSignIn
+{
+    public AzureDevOpsAuth Auth { get; set; } = AzureDevOpsAuth.AzCli;
+
+    public string? Pat { get; set; }
+
+    public string? TenantId { get; set; }
+
+    public string? ClientId { get; set; }
+
+    public string? ClientSecret { get; set; }
 }

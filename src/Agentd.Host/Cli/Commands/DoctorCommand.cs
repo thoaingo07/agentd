@@ -66,7 +66,7 @@ internal static class DoctorCommand
             async ct => [await PostgresAsync(services, ct).ConfigureAwait(false)],
             async ct => [await MinimumAsync("git", "git", ["--version"], DoctorChecks.MinimumGit, "install git 2.40 or later (e.g. sudo apt install git)", warnOnly: true, ct).ConfigureAwait(false)],
             ct => Task.FromResult<IReadOnlyList<DoctorResult>>([SshKey(services)]),
-            async ct => [await AzureDevOpsAsync(services, ct).ConfigureAwait(false)],
+            async ct => [await AzureDevOpsAsync(services, ct).ConfigureAwait(false), .. await OrganizationSignInsAsync(services, ct).ConfigureAwait(false)],
             ct => RepositoriesAsync(services, ct),
             async ct => [await MinimumAsync("Node.js", "node", ["--version"], new Version(DoctorChecks.MinimumNode, 0), "install Node.js 24 (https://nodejs.org)", warnOnly: true, ct).ConfigureAwait(false)],
             ct => ClaudeAsync(services, live, ct),
@@ -301,6 +301,28 @@ internal static class DoctorCommand
                 _ => "run: az login   (and check the organization and project names)",
             });
         }
+    }
+
+    /// <summary>Each organization with its own sign-in (Agentd:AzureDevOps:Organizations): it signs in and Azure DevOps knows who.</summary>
+    private static async Task<IReadOnlyList<DoctorResult>> OrganizationSignInsAsync(IServiceProvider services, CancellationToken ct)
+    {
+        var ado = services.GetRequiredService<IOptions<AzureDevOpsOptions>>().Value;
+        var http = services.GetRequiredService<IHttpClientFactory>().CreateClient(Infrastructure.AzureDevOps.DependencyInjection.HttpClientName);
+        var results = new List<DoctorResult>();
+        foreach (var (organization, signIn) in ado.Organizations.OrderBy(o => o.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            var check = $"Azure DevOps {organization} ({signIn.Auth})";
+            try
+            {
+                results.Add(new(check, true, $"signed in as {await AdoConnection.WhoAsync(http, organization, ct).ConfigureAwait(false)}"));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                results.Add(new(check, false, ex.Message, $"check Agentd:AzureDevOps:Organizations:{organization} (and its secret), and that the identity is added to the organization"));
+            }
+        }
+
+        return results;
     }
 
     private static async Task<IReadOnlyList<DoctorResult>> RepositoriesAsync(IServiceProvider services, CancellationToken ct)

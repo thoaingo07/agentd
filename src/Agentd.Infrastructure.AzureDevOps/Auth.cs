@@ -12,6 +12,39 @@ namespace Agentd.Infrastructure.AzureDevOps;
 public interface IAdoAuthProvider
 {
     ValueTask<AuthenticationHeaderValue> GetAsync(bool forceRefresh, CancellationToken cancellationToken);
+
+    /// <summary>The header for a call to <paramref name="organization"/>; the same for every organization unless a provider says otherwise.</summary>
+    ValueTask<AuthenticationHeaderValue> GetAsync(string? organization, bool forceRefresh, CancellationToken cancellationToken) =>
+        GetAsync(forceRefresh, cancellationToken);
+}
+
+/// <summary>
+/// agentd's own sign-in, per organization: an organization in <see cref="AzureDevOpsOptions.Organizations"/> signs in its own
+/// way (each provider built once, so its token is cached), any other one with <paramref name="fallback"/> (the Auth setting).
+/// </summary>
+public sealed class OrganizationAuthProvider(IAdoAuthProvider fallback, IOptions<AzureDevOpsOptions> options) : IAdoAuthProvider
+{
+    private readonly ConcurrentDictionary<string, IAdoAuthProvider> _providers = new(StringComparer.OrdinalIgnoreCase);
+
+    public ValueTask<AuthenticationHeaderValue> GetAsync(bool forceRefresh, CancellationToken cancellationToken) => fallback.GetAsync(forceRefresh, cancellationToken);
+
+    public ValueTask<AuthenticationHeaderValue> GetAsync(string? organization, bool forceRefresh, CancellationToken cancellationToken) =>
+        For(organization).GetAsync(forceRefresh, cancellationToken);
+
+    /// <summary>The sign-in calls to <paramref name="organization"/> use.</summary>
+    public IAdoAuthProvider For(string? organization) =>
+        string.IsNullOrWhiteSpace(organization) || !options.Value.Organizations.TryGetValue(organization.Trim(), out var own)
+            ? fallback
+            : _providers.GetOrAdd(organization.Trim(), name => Create(own, $"Agentd:AzureDevOps:Organizations:{name}"));
+
+    /// <summary>A provider for one sign-in; <paramref name="settings"/> names where its settings live, for the errors.</summary>
+    internal static IAdoAuthProvider Create(AzureDevOpsSignIn signIn, string settings) => signIn.Auth switch
+    {
+        AzureDevOpsAuth.Pat => new PatAuthProvider(() => signIn.Pat, $"{settings}:Pat"),
+        AzureDevOpsAuth.ServicePrincipal => AzCliAuthProvider.ForServicePrincipal(signIn.TenantId, signIn.ClientId, signIn.ClientSecret, settings),
+        AzureDevOpsAuth.Entra => AzCliAuthProvider.ForEntra(signIn.TenantId),
+        _ => new AzCliAuthProvider(),
+    };
 }
 
 /// <summary>
@@ -32,9 +65,9 @@ public sealed class AzCliAuthProvider(TokenCredential credential) : IAdoAuthProv
     }
 
     /// <summary>A service principal's client-secret sign-in; missing settings fail on first use with what to set.</summary>
-    public static IAdoAuthProvider ForServicePrincipal(string? tenantId, string? clientId, string? clientSecret) =>
+    public static IAdoAuthProvider ForServicePrincipal(string? tenantId, string? clientId, string? clientSecret, string settings = "Agentd:AzureDevOps") =>
         string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret)
-            ? new MissingAuthProvider("Azure DevOps auth is 'ServicePrincipal' but Agentd:AzureDevOps:TenantId, ClientId or the secret ClientSecret isn't set.")
+            ? new MissingAuthProvider($"Azure DevOps auth is 'ServicePrincipal' but {settings}:TenantId, ClientId or the secret ClientSecret isn't set.")
             : new AzCliAuthProvider(new ClientSecretCredential(tenantId.Trim(), clientId.Trim(), clientSecret.Trim()));
 
     /// <summary>
@@ -75,11 +108,13 @@ public sealed class AzCliAuthProvider(TokenCredential credential) : IAdoAuthProv
 /// </summary>
 public sealed class ActingAsAuthProvider(IAdoAuthProvider own, Application.AzureDevOps.AdoActor actor, Application.AzureDevOps.AdoUserTokens tokens) : IAdoAuthProvider
 {
-    public async ValueTask<AuthenticationHeaderValue> GetAsync(bool forceRefresh, CancellationToken cancellationToken)
+    public ValueTask<AuthenticationHeaderValue> GetAsync(bool forceRefresh, CancellationToken cancellationToken) => GetAsync(null, forceRefresh, cancellationToken);
+
+    public async ValueTask<AuthenticationHeaderValue> GetAsync(string? organization, bool forceRefresh, CancellationToken cancellationToken)
     {
         if (actor.Current is not { } person)
         {
-            return await own.GetAsync(forceRefresh, cancellationToken).ConfigureAwait(false);
+            return await own.GetAsync(organization, forceRefresh, cancellationToken).ConfigureAwait(false);
         }
 
         return await tokens.GetCredentialAsync(person, forceRefresh, cancellationToken).ConfigureAwait(false) switch
@@ -97,18 +132,23 @@ internal sealed class MissingAuthProvider(string message) : IAdoAuthProvider
     public ValueTask<AuthenticationHeaderValue> GetAsync(bool forceRefresh, CancellationToken cancellationToken) => throw new AdoException(message);
 }
 
-/// <summary>Basic auth with a personal access token (empty user name).</summary>
-public sealed class PatAuthProvider(IOptions<AzureDevOpsOptions> options) : IAdoAuthProvider
+/// <summary>Basic auth with a personal access token (empty user name); <paramref name="setting"/> names where it's configured.</summary>
+public sealed class PatAuthProvider(Func<string?> pat, string setting) : IAdoAuthProvider
 {
+    public PatAuthProvider(IOptions<AzureDevOpsOptions> options)
+        : this(() => options.Value.Pat, "Agentd:AzureDevOps:Pat")
+    {
+    }
+
     public ValueTask<AuthenticationHeaderValue> GetAsync(bool forceRefresh, CancellationToken cancellationToken)
     {
-        var pat = options.Value.Pat;
-        if (string.IsNullOrWhiteSpace(pat))
+        var token = pat();
+        if (string.IsNullOrWhiteSpace(token))
         {
-            throw new AdoException("Azure DevOps auth is 'Pat' but no PAT is configured (Agentd:AzureDevOps:Pat).");
+            throw new AdoException($"Azure DevOps auth is 'Pat' but no PAT is configured ({setting}).");
         }
 
-        return ValueTask.FromResult(Header(pat));
+        return ValueTask.FromResult(Header(token));
     }
 
     /// <summary>A PAT as Basic auth with an empty user name.</summary>
@@ -136,7 +176,7 @@ public sealed class AdoAuthHandler(IAdoAuthProvider auth) : DelegatingHandler
         var organization = Organization(request.RequestUri);
         var msa = s_msaPassThrough.GetValueOrDefault(organization, true);
         AddAdoHeaders(request, msa);
-        request.Headers.Authorization = await auth.GetAsync(forceRefresh: false, cancellationToken).ConfigureAwait(false);
+        request.Headers.Authorization = await auth.GetAsync(OrganizationName(request.RequestUri), forceRefresh: false, cancellationToken).ConfigureAwait(false);
         var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode != HttpStatusCode.Unauthorized)
         {
@@ -146,7 +186,7 @@ public sealed class AdoAuthHandler(IAdoAuthProvider auth) : DelegatingHandler
         response.Dispose();
         using var retry = await CloneAsync(request).ConfigureAwait(false);
         AddAdoHeaders(retry, msa);
-        retry.Headers.Authorization = await auth.GetAsync(forceRefresh: true, cancellationToken).ConfigureAwait(false);
+        retry.Headers.Authorization = await auth.GetAsync(OrganizationName(request.RequestUri), forceRefresh: true, cancellationToken).ConfigureAwait(false);
         response = await base.SendAsync(retry, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode != HttpStatusCode.Unauthorized)
         {
@@ -171,6 +211,17 @@ public sealed class AdoAuthHandler(IAdoAuthProvider auth) : DelegatingHandler
         uri is null ? string.Empty
         : uri.Host.EndsWith("dev.azure.com", StringComparison.OrdinalIgnoreCase) ? uri.Host + "/" + uri.Segments.ElementAtOrDefault(1)?.Trim('/')
         : uri.Host;
+
+    /// <summary>
+    /// The organization's name: the first path segment on <c>dev.azure.com</c> and its subdomains (<c>vssps.</c>, <c>almsearch.</c>),
+    /// or the first label of <c>{org}.visualstudio.com</c>; null for anything else.
+    /// </summary>
+    internal static string? OrganizationName(Uri? uri) =>
+        uri is null ? null
+        : uri.Host.Equals("dev.azure.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".dev.azure.com", StringComparison.OrdinalIgnoreCase)
+            ? uri.Segments.ElementAtOrDefault(1)?.Trim('/') is { Length: > 0 } org ? Uri.UnescapeDataString(org) : null
+        : uri.Host.EndsWith(".visualstudio.com", StringComparison.OrdinalIgnoreCase) ? uri.Host[..uri.Host.IndexOf('.', StringComparison.Ordinal)]
+        : null;
 
     private static void AddAdoHeaders(HttpRequestMessage request, bool msaPassThrough)
     {

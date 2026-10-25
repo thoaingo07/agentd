@@ -94,6 +94,7 @@ public sealed class GitHttpsTests
         Assert.AreEqual("Bearer t0ken", server.Authorization, "the fetch sent the header");
         Assert.DoesNotContain("t0ken", File.ReadAllText(Path.Combine(clone, "config")), "never written to the clone's config");
         Assert.AreEqual(1, credentials.Calls, "asked for the fetch only, not for the local commands");
+        Assert.AreEqual(new Uri(Https), credentials.Remotes.Single(), "for the remote, whose organization picks the sign-in");
     }
 
     [TestMethod]
@@ -171,9 +172,13 @@ public sealed class GitHttpsTests
 
         public bool Fail { get; set; }
 
-        public ValueTask<IReadOnlyList<GitHttpHeader>> GetAsync(CancellationToken cancellationToken)
+        /// <summary>The remotes the headers were asked for (their organization picks the sign-in).</summary>
+        public List<Uri> Remotes { get; } = [];
+
+        public ValueTask<IReadOnlyList<GitHttpHeader>> GetAsync(Uri remote, CancellationToken cancellationToken)
         {
             Calls++;
+            Remotes.Add(remote);
             return Fail
                 ? throw new InvalidOperationException("az isn't logged in")
                 : ValueTask.FromResult<IReadOnlyList<GitHttpHeader>>([new GitHttpHeader(prefix, "Authorization: Bearer t0ken")]);

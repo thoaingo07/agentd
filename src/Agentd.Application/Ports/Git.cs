@@ -16,8 +16,11 @@ public interface IGitRemote
 /// </summary>
 public interface IGitHttpCredentials
 {
-    /// <summary>The headers to send, each only to URLs under its prefix (<c>http.&lt;prefix&gt;.extraHeader</c>).</summary>
-    ValueTask<IReadOnlyList<GitHttpHeader>> GetAsync(CancellationToken cancellationToken);
+    /// <summary>
+    /// The headers to send for a command that reaches <paramref name="remote"/> (its organization's sign-in), each only to URLs
+    /// under its prefix (<c>http.&lt;prefix&gt;.extraHeader</c>).
+    /// </summary>
+    ValueTask<IReadOnlyList<GitHttpHeader>> GetAsync(Uri remote, CancellationToken cancellationToken);
 }
 
 /// <param name="UrlPrefix">e.g. <c>https://dev.azure.com/</c>.</param>
