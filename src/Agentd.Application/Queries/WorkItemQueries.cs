@@ -18,7 +18,8 @@ public sealed record WorkItemSummary(
     IReadOnlyList<PullRequestLink> PullRequests,
     IReadOnlyList<ConversationLink> Conversations,
     DateTimeOffset FirstSeenAt,
-    DateTimeOffset LastActivityAt);
+    DateTimeOffset LastActivityAt,
+    string? Organization = null);
 
 public sealed record PullRequestLink(long JobId, string Url);
 
@@ -53,6 +54,10 @@ public sealed class GetWorkItemHandler(IWorkItemHistory history, IConversationSt
             return null;
         }
 
+        // Without an organization (an old link), the latest job's: one work item, not every organization's with the number.
+        var organization = query.Organization ?? jobs[^1].WorkItemOrg;
+        jobs = [.. jobs.Where(j => organization is null || string.Equals(j.WorkItemOrganization, organization, StringComparison.OrdinalIgnoreCase))];
+
         var links = new List<ConversationLink>();
         foreach (var job in jobs)
         {
@@ -70,7 +75,8 @@ public sealed class GetWorkItemHandler(IWorkItemHistory history, IConversationSt
             jobs.Where(j => j.PullRequest is not null).GroupBy(j => j.PullRequest!.Value.ToString()).Select(g => new PullRequestLink(g.First().Id.Value, g.Key)).ToList(),
             links.DistinctBy(l => (l.Provider, l.Link)).ToList(),
             jobs[0].CreatedAt,
-            jobs.Max(j => j.UpdatedAt));
+            jobs.Max(j => j.UpdatedAt),
+            organization?.ToLowerInvariant());
     }
 }
 

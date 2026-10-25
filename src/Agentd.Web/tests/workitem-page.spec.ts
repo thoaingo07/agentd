@@ -10,7 +10,7 @@ import { useConnectionStore } from '../ClientApps/dashboard/stores/connection'
 
 const job = (id: number, state: string): JobSummary => ({
   id, workItemId: 5613, title: 'Refine', repo: 'sysmin', branch: `ai/5613-r${id}`, state, phase: null, startedAt: '2026-10-03T16:00:00Z',
-  elapsedSeconds: 600, prUrl: null, waitingSince: null, planStatus: 'Approved', handoff: 'None', fixRounds: 0, lastError: null, completedAt: null, pendingPermissions: 0,
+  elapsedSeconds: 600, prUrl: null, waitingSince: null, planStatus: 'Approved', handoff: 'None', fixRounds: 0, lastError: null, completedAt: null, pendingPermissions: 0, workItemOrganization: null,
 })
 const ev = (seq: number, jobId: number, type: string, payload: object = {}): AgentEvent => ({ seq, jobId, ts: '2026-10-03T16:00:00Z', type, payload })
 const jobs = [job(1, 'Done'), job(2, 'Running')]

@@ -49,11 +49,12 @@ internal sealed class DaemonClient : IDisposable
     }
 
     /// <summary>The queued job, the daemon's refusal, or null when the daemon isn't reachable.</summary>
-    public async Task<(ControlRun? Run, ControlError? Error)?> RunAsync(int workItemId, string? repository, CancellationToken cancellationToken)
+    public async Task<(ControlRun? Run, ControlError? Error)?> RunAsync(int workItemId, string? repository, CancellationToken cancellationToken, string? organization = null)
     {
         try
         {
-            var url = $"control/run/{workItemId}{(repository is null ? string.Empty : $"?repo={Uri.EscapeDataString(repository)}")}";
+            var query = new[] { repository is null ? null : $"repo={Uri.EscapeDataString(repository)}", organization is null ? null : $"org={Uri.EscapeDataString(organization)}" }.OfType<string>().ToList();
+            var url = $"control/run/{workItemId}{(query.Count == 0 ? string.Empty : "?" + string.Join('&', query))}";
             using var response = await _http.PostAsync(new Uri(url, UriKind.Relative), null, cancellationToken).ConfigureAwait(false);
             return response.IsSuccessStatusCode
                 ? (await response.Content.ReadFromJsonAsync<ControlRun>(cancellationToken).ConfigureAwait(false), null)

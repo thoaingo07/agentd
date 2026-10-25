@@ -23,13 +23,14 @@ public sealed record JobSummaryVm(
     int FixRounds,
     string? LastError,
     DateTimeOffset? CompletedAt,
-    int PendingPermissions)
+    int PendingPermissions,
+    string? WorkItemOrganization)
 {
     public static JobSummaryVm From(JobSummary s)
     {
         ArgumentNullException.ThrowIfNull(s);
         return new(s.Id, s.WorkItemId, s.Title, s.Repository, s.Branch, s.State.ToString(), s.Phase, s.StartedAt, (long)s.Elapsed.TotalSeconds,
-            s.PullRequestUrl, s.WaitingSince, s.PlanStatus.ToString(), s.Handoff.ToString(), s.FixRounds, s.LastError, s.CompletedAt, s.PendingPermissions);
+            s.PullRequestUrl, s.WaitingSince, s.PlanStatus.ToString(), s.Handoff.ToString(), s.FixRounds, s.LastError, s.CompletedAt, s.PendingPermissions, s.WorkItemOrganization);
     }
 }
 
@@ -165,9 +166,13 @@ public sealed record ConfigVm(
 
 public sealed record PullRequestLinkVm(long JobId, string Url);
 
-/// <summary>One work item across its jobs (oldest first), with its PRs and chat threads (open or closed).</summary>
+/// <summary>
+/// One work item across its jobs (oldest first), with its PRs and chat threads (open or closed). <c>organization</c> is its
+/// Azure DevOps organization (a number is unique only within one); null for jobs from before it was recorded.
+/// </summary>
 public sealed record WorkItemVm(
     int WorkItemId,
+    string? Organization,
     string Title,
     string Repo,
     IReadOnlyList<JobSummaryVm> Jobs,
@@ -179,7 +184,7 @@ public sealed record WorkItemVm(
     public static WorkItemVm From(WorkItemSummary w)
     {
         ArgumentNullException.ThrowIfNull(w);
-        return new(w.WorkItemId, w.Title, w.Repository, w.Jobs.Select(JobSummaryVm.From).ToList(),
+        return new(w.WorkItemId, w.Organization, w.Title, w.Repository, w.Jobs.Select(JobSummaryVm.From).ToList(),
             w.PullRequests.Select(p => new PullRequestLinkVm(p.JobId, p.Url)).ToList(),
             w.Conversations.Select(c => new ConversationVm(c.Provider, c.Link, c.Open)).ToList(),
             w.FirstSeenAt, w.LastActivityAt);

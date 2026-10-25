@@ -9,16 +9,19 @@ internal static class RunCommand
 {
     public static Command Create(CliContext context)
     {
-        var workItem = new Argument<int>("workItemId") { Description = "The Azure DevOps work item ID." };
+        var workItem = new Argument<string>("workItemId") { Description = "The Azure DevOps work item ID (or <organization>#<id>, or its link)." };
         var repo = new Option<string?>("--repo") { Description = "Use this registered repository instead of matching by tag or area path." };
-        var command = new Command("run", "Queue a job for a work item now, even without the ai-workflow tag.") { workItem, repo };
+        var org = new Option<string?>("--org") { Description = "The work item's organization, when it isn't the configured one (or the --repo's)." };
+        var command = new Command("run", "Queue a job for a work item now, even without the ai-workflow tag.") { workItem, repo, org };
         command.SetAction(async (parse, ct) =>
         {
-            if (WorkItemId.Create(parse.GetValue(workItem)) is not { IsSuccess: true } id)
+            if (!WorkItemAddress.TryParse(parse.GetValue(workItem), out var organization, out var id))
             {
-                await context.Error.WriteLineAsync("The work item ID must be a positive number.").ConfigureAwait(false);
+                await context.Error.WriteLineAsync("The work item ID must be a positive number (or <organization>#<id>). Run 'agentd --help' for usage.").ConfigureAwait(false);
                 return ExitCodes.Usage;
             }
+
+            organization = string.IsNullOrWhiteSpace(parse.GetValue(org)) ? organization : parse.GetValue(org)!.Trim();
 
             RepositoryName? repository = null;
             if (parse.GetValue(repo) is { } name)
@@ -34,7 +37,7 @@ internal static class RunCommand
 
             using (var daemon = Control.DaemonClient.TryCreate(context.Home))
             {
-                if (daemon is not null && await daemon.RunAsync(id.Value.Value, repository?.Value, ct).ConfigureAwait(false) is { } answer)
+                if (daemon is not null && await daemon.RunAsync(id.Value, repository?.Value, ct, organization).ConfigureAwait(false) is { } answer)
                 {
                     if (answer.Error is { } refused)
                     {
@@ -42,7 +45,7 @@ internal static class RunCommand
                         return refused.Code == "validation" ? ExitCodes.NotFound : ExitCodes.From(new Domain.Common.DomainError(refused.Code, refused.Message));
                     }
 
-                    await context.Out.WriteLineAsync($"Queued job #{answer.Run!.JobId} for work item #{id.Value}; the daemon is starting it.").ConfigureAwait(false);
+                    await context.Out.WriteLineAsync($"Queued job #{answer.Run!.JobId} for work item {WorkItemAddress.Format(organization, id.Value)}; the daemon is starting it.").ConfigureAwait(false);
                     return ExitCodes.Ok;
                 }
             }
@@ -51,7 +54,7 @@ internal static class RunCommand
             await using (scope.ConfigureAwait(false))
             {
                 var result = await scope.ServiceProvider.GetRequiredService<ICommandHandler<ClaimWorkItem, JobId>>()
-                    .Handle(new ClaimWorkItem(id.Value, Force: true, repository), ct).ConfigureAwait(false);
+                    .Handle(new ClaimWorkItem(id, Force: true, repository, organization), ct).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
                     await context.Error.WriteLineAsync(result.Error.Message).ConfigureAwait(false);
@@ -59,7 +62,7 @@ internal static class RunCommand
                     return result.Error.Code == "validation" ? ExitCodes.NotFound : ExitCodes.From(result.Error);
                 }
 
-                await context.Out.WriteLineAsync($"Queued job #{result.Value} for work item #{id.Value} (daemon not running; it starts the job when it runs).").ConfigureAwait(false);
+                await context.Out.WriteLineAsync($"Queued job #{result.Value} for work item {WorkItemAddress.Format(organization, id.Value)} (daemon not running; it starts the job when it runs).").ConfigureAwait(false);
                 return ExitCodes.Ok;
             }
         });

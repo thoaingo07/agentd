@@ -112,6 +112,19 @@ public sealed class ChatCommandsTests
     }
 
     [TestMethod]
+    public async Task Run_takes_another_organizations_work_item_as_org_hash_id()
+    {
+        _t.Registry.Repositories.Add(new(RepositoryName.From("shop"), "https://dev.azure.com/contoso/Shop/_git/web", new Agentd.Domain.Repositories.AzureDevOpsRepo("contoso", "Shop", "web"), "main", null, ["Portal\\Platform"]));
+        _t.WorkItems.Add(7);
+        _t.WorkItems.OrganizationsOf[7] = ["contoso"];
+
+        await Run("run", null, "Contoso#7");
+
+        StringAssert.Contains(_chat.SentText[0], "for work item contoso#7");
+        Assert.AreEqual("shop", (await _t.Jobs.FindActiveByWorkItemAsync("contoso", WorkItemId.From(7), default))?.Repository.Value);
+    }
+
+    [TestMethod]
     public async Task Thread_commands_outside_a_thread_and_unknown_commands_get_help()
     {
         Assert.AreEqual("command:status", (await Run("status", null)).Code);

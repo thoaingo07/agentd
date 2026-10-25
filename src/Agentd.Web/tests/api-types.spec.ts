@@ -21,7 +21,7 @@ const dashboard: Dashboard = {
       planStatus: 'Pending',
       handoff: 'None',
       fixRounds: 0,
-      lastError: null, completedAt: null, pendingPermissions: 0,
+      lastError: null, completedAt: null, pendingPermissions: 0, workItemOrganization: null,
     },
   ],
   latestSeq: 42,

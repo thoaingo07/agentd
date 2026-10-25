@@ -381,16 +381,16 @@ public sealed partial class ChatCommands(
 
     private async Task<OutboundMessage> RunAsync(IReadOnlyList<string> args, CancellationToken ct)
     {
-        if (args.Count != 1 || !int.TryParse(args[0].TrimStart('#'), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-            || WorkItemId.Create(id) is not { IsSuccess: true } workItem)
+        if (args.Count != 1 || !WorkItemAddress.TryParse(args[0], out var organization, out var workItem))
         {
-            return new(MessageKind.Info, "Usage: `run <work item id>`");
+            return new(MessageKind.Info, "Usage: `run <work item id>`, or `run <organization>#<id>` for another organization's");
         }
 
-        var claimed = await claim.Handle(new ClaimWorkItem(workItem.Value, Force: true), ct).ConfigureAwait(false);
+        var claimed = await claim.Handle(new ClaimWorkItem(workItem, Force: true, Organization: organization), ct).ConfigureAwait(false);
+        var name = WorkItemAddress.Format(organization, workItem.Value);
         return claimed.IsSuccess
-            ? new(MessageKind.Info, $"Queued job #{claimed.Value} for work item #{id}.")
-            : new(MessageKind.Info, $"Can't run #{id}: {claimed.Error.Message}");
+            ? new(MessageKind.Info, $"Queued job #{claimed.Value} for work item {name}.")
+            : new(MessageKind.Info, $"Can't run {name}: {claimed.Error.Message}");
     }
 
     private async Task<OutboundMessage> StatusAsync(JobId id, CancellationToken ct)

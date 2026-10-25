@@ -40,7 +40,7 @@ How it's built (T1b.1):
 | `agentd doctor [--repo <name>]` | checks everything (§6) and prints fixes |
 | `agentd db migrate` | applies the schema (the Migrator runs in-process) |
 | `agentd repo add <url> [--name] [--base] [--tag repo:<x>] [--area-path …]` / `repo list` / `repo remove` | registers **any** repository (§3) |
-| `agentd run <workItemId> [--repo]` · `agentd status [--all]` | starts a work item now · lists jobs |
+| `agentd run <workItemId> [--repo] [--org]` · `agentd status [--all]` | starts a work item now (`contoso#7`, its link, or `--org` for another organization's) · lists jobs |
 | `agentd secrets set \| list \| remove <key>` | the encrypted secret store (§4) |
 | `agentd kit init <repo>` | opens the ai-sdlc kit PR ([ai-sdlc-kit.md](ai-sdlc-kit.md)) |
 | `agentd update [--channel stable\|beta]` · `agentd version` | self-update from GitHub Releases |

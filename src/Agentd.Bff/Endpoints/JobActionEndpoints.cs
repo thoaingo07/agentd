@@ -57,10 +57,10 @@ public static class JobActionEndpoints
             (await handler.Handle(new StartHandoff(new JobId(id)), ct).ConfigureAwait(false)).ToHttpResult(_ => TypedResults.Accepted((string?)null)))
             .WithName("StartHandoff").Produces(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
 
-        api.MapPost("/workitems/{id:int}/run", async (int id, [FromServices] ICommandHandler<ClaimWorkItem, JobId> handler, CancellationToken ct) =>
+        api.MapPost("/workitems/{id:int}/run", async (int id, string? org, [FromServices] ICommandHandler<ClaimWorkItem, JobId> handler, CancellationToken ct) =>
             id <= 0
                 ? TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["id"] = ["A work item id is positive."] })
-                : (await handler.Handle(new ClaimWorkItem(WorkItemId.From(id), Force: true), ct).ConfigureAwait(false))
+                : (await handler.Handle(new ClaimWorkItem(WorkItemId.From(id), Force: true, Organization: WorkItemEndpoints.Org(org)), ct).ConfigureAwait(false))
                     .ToHttpResult(job => TypedResults.Accepted($"/api/jobs/{job}", new RunAcceptedVm(job.Value))))
             .WithName("RunWorkItem").Produces<RunAcceptedVm>(StatusCodes.Status202Accepted).ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
