@@ -23,7 +23,7 @@ import { useWorkItemsStore } from '../stores/workItems'
 
 // Everything about one work item on one page: its runs (the transcript with tool calls, the diff, and the actions of
 // the run picked, ?run=<job id>), the timeline across runs, the chat, its PRs, and plan & usage.
-const props = defineProps<{ id: number }>()
+const props = defineProps<{ id: number; org?: string | null }>()
 const store = useWorkItemsStore()
 const config = useConfigStore()
 const jobs = useJobsStore()
@@ -91,8 +91,8 @@ function onKey(e: KeyboardEvent): void {
 
 /** The brainstormed idea(s) this work item was created from (Phase 2d). */
 const bornFrom = ref<IdeaSummary[]>([])
-watch(() => props.id, (id) => {
-  void store.open(id)
+watch(() => [props.id, props.org] as const, ([id, org]) => {
+  void store.open(id, org ?? null)
   bornFrom.value = []
   void get<IdeaSummary[]>(`/api/ideas?workItem=${id}`).then((ideas) => (bornFrom.value = ideas), () => {})
 }, { immediate: true })
@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
             :state="run.state as JobState"
           />
           <h1 class="text-xl font-semibold">
-            <span class="font-mono text-muted">WI-{{ store.summary.workItemId }}</span> · {{ store.summary.title }}
+            <span class="font-mono text-muted"><template v-if="store.summary.organization">{{ store.summary.organization }} · </template>WI-{{ store.summary.workItemId }}</span> · {{ store.summary.title }}
           </h1>
         </div>
         <p class="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">

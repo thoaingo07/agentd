@@ -5,6 +5,7 @@ import { ApiError, send } from '../../shared/api/http'
 import type { RunAccepted } from '../../shared/api/types'
 import { AgButton, AgModal } from '../../shared/components/ui'
 import { useUiStore } from '../stores/ui'
+import { parseWorkItem } from '../workItemRoute'
 
 const open = defineModel<boolean>('open', { default: false })
 const value = ref('')
@@ -13,19 +14,20 @@ const error = ref<string | null>(null)
 const router = useRouter()
 const ui = useUiStore()
 
-/** A positive whole number, nothing else. */
-const id = computed(() => (/^[1-9]\d{0,9}$/.test(value.value.trim()) ? Number(value.value.trim()) : null))
+/** A number, `contoso#5613` for another organization's, or the work item's link. */
+const target = computed(() => parseWorkItem(value.value))
 
 async function run(): Promise<void> {
-  if (id.value === null) {
-    error.value = 'Enter a work item number, like 5613.'
+  const t = target.value
+  if (t === null) {
+    error.value = 'Enter a work item number, like 5613, or contoso#5613 for another organization\'s.'
     return
   }
   busy.value = true
   error.value = null
   try {
-    const accepted = await send<RunAccepted>('POST', `/api/workitems/${id.value}/run`)
-    ui.toast(`Queued job #${accepted.jobId} for work item #${id.value}.`, 'success')
+    const accepted = await send<RunAccepted>('POST', `/api/workitems/${t.id}/run${t.organization ? `?org=${encodeURIComponent(t.organization)}` : ''}`)
+    ui.toast(`Queued job #${accepted.jobId} for work item ${t.organization ?? ''}#${t.id}.`, 'success')
     open.value = false
     value.value = ''
     await router.push({ name: 'job', params: { id: accepted.jobId } })
@@ -56,7 +58,6 @@ async function run(): Promise<void> {
         id="wi-id"
         v-model="value"
         class="input input-bordered w-full font-mono"
-        inputmode="numeric"
         placeholder="5613"
         autocomplete="off"
         :aria-invalid="error ? 'true' : undefined"

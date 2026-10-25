@@ -578,6 +578,13 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1276,6 +1283,13 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1316,6 +1330,13 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -1381,6 +1402,13 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -7199,7 +7227,8 @@
           "fixRounds",
           "lastError",
           "completedAt",
-          "pendingPermissions"
+          "pendingPermissions",
+          "workItemOrganization"
         ],
         "type": "object",
         "properties": {
@@ -7279,6 +7308,12 @@
           "pendingPermissions": {
             "type": "integer",
             "format": "int32"
+          },
+          "workItemOrganization": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "description": "A job row (dashboard, history). State and statuses are strings for the UI."
@@ -9670,6 +9705,7 @@
       "WorkItemVm": {
         "required": [
           "workItemId",
+          "organization",
           "title",
           "repo",
           "jobs",
@@ -9683,6 +9719,12 @@
           "workItemId": {
             "type": "integer",
             "format": "int32"
+          },
+          "organization": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "title": {
             "type": "string"
@@ -9717,7 +9759,7 @@
             "format": "date-time"
           }
         },
-        "description": "One work item across its jobs (oldest first), with its PRs and chat threads (open or closed)."
+        "description": "One work item across its jobs (oldest first), with its PRs and chat threads (open or closed). \u0060organization\u0060 is its\nAzure DevOps organization (a number is unique only within one); null for jobs from before it was recorded."
       }
     }
   },

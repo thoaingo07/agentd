@@ -17,7 +17,7 @@ const sample: Resources = {
 }
 const job = (id: number): JobSummary => ({
   id, workItemId: 5617, title: 'Deploy', repo: 'sysmin', branch: null, state: 'Running', phase: 'implement', startedAt: '2026-10-06T09:00:00Z',
-  elapsedSeconds: 60, prUrl: null, waitingSince: null, planStatus: 'NotRequired', handoff: 'None', fixRounds: 0, lastError: null, completedAt: null, pendingPermissions: 0,
+  elapsedSeconds: 60, prUrl: null, waitingSince: null, planStatus: 'NotRequired', handoff: 'None', fixRounds: 0, lastError: null, completedAt: null, pendingPermissions: 0, workItemOrganization: null,
 })
 const router = () => createRouter({ history: createMemoryHistory(), routes: [
   { path: '/', component: { template: '<div />' } },

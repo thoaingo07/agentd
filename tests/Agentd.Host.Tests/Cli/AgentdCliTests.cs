@@ -107,6 +107,17 @@ public sealed class AgentdCliTests : IDisposable
     }
 
     [TestMethod]
+    [DataRow("contoso#1234", null, "contoso")]
+    [DataRow("1234", "Contoso", "Contoso")]
+    [DataRow("https://dev.azure.com/contoso/Shop/_workitems/edit/1234", null, "contoso")]
+    public async Task Run_passes_the_work_items_organization(string workItem, string? org, string expected)
+    {
+        await Run(org is null ? ["run", workItem] : ["run", workItem, "--org", org]);
+
+        Assert.AreEqual((1234, expected), (_claim.Commands.Single().WorkItemId.Value, _claim.Commands.Single().Organization));
+    }
+
+    [TestMethod]
     public async Task Run_without_a_matching_repository_exits_with_3()
     {
         _claim.NoRepository = true;

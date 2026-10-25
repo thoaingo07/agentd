@@ -7,6 +7,7 @@ import { clock } from '../../../shared/utils/format'
 import EventRow from '../session/EventRow.vue'
 import { toRows } from '../session/transcript'
 import { sections } from './sections'
+import { workItemRoute } from '../../workItemRoute'
 
 const props = defineProps<{ jobs: JobSummary[]; events: AgentEvent[]; hasMore: boolean }>()
 const emit = defineEmits<{ more: [] }>()
@@ -26,7 +27,7 @@ const groups = computed(() => sections(props.jobs, props.events).map((s) => ({ .
         {{ g.label }}
         <AgStateBadge :state="g.job.state as JobState" />
         <RouterLink
-          :to="{ name: 'work-item', params: { id: g.job.workItemId }, query: { run: String(g.job.id) } }"
+          :to="workItemRoute(g.job.workItemId, g.job.workItemOrganization, g.job.id)"
           title="Show this run's transcript"
           class="link text-xs font-normal text-muted"
         >

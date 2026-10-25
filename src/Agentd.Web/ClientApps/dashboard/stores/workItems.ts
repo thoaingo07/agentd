@@ -14,6 +14,9 @@ export const inStory = (type: string): boolean => !type.startsWith('agent.') || 
 /** One work item across all its jobs (/workitems/:id), kept live while one of its jobs is active. */
 export const useWorkItemsStore = defineStore('workItems', () => {
   const id = ref<number | null>(null)
+  /** Its organization once known (a number is unique only within one): the page's, else the server's answer. */
+  const organization = ref<string | null>(null)
+  const org = () => (organization.value ? `org=${encodeURIComponent(organization.value)}` : '')
   const summary = ref<WorkItem | null>(null)
   const events = ref<AgentEvent[]>([])
   const hasMore = ref(false)
@@ -25,16 +28,18 @@ export const useWorkItemsStore = defineStore('workItems', () => {
 
   const newest = () => events.value.at(-1)?.seq ?? 0
 
-  async function open(workItemId: number): Promise<void> {
+  async function open(workItemId: number, workItemOrg: string | null = null): Promise<void> {
     close()
     id.value = workItemId
+    organization.value = workItemOrg
     summary.value = null
     events.value = []
     conversation.value = []
     details.value = new Map()
     error.value = null
     try {
-      summary.value = await get<WorkItem>(`/api/workitems/${workItemId}`)
+      summary.value = await get<WorkItem>(`/api/workitems/${workItemId}${workItemOrg ? `?${org()}` : ''}`)
+      organization.value = summary.value.organization ?? workItemOrg
     } catch {
       error.value = `agentd has no jobs for work item ${workItemId}.`
       return
@@ -45,7 +50,7 @@ export const useWorkItemsStore = defineStore('workItems', () => {
   /** The story is read from the beginning; this fetches the next page. */
   async function loadMore(): Promise<void> {
     if (id.value === null) return
-    const page = await get<EventPage>(`/api/workitems/${id.value}/timeline?after=${newest()}&limit=${timelinePage}`)
+    const page = await get<EventPage>(`/api/workitems/${id.value}/timeline?after=${newest()}&limit=${timelinePage}${organization.value ? `&${org()}` : ''}`)
     events.value.push(...page.events)
     hasMore.value = page.hasMore
     if (!page.hasMore) await goLive()
@@ -64,7 +69,7 @@ export const useWorkItemsStore = defineStore('workItems', () => {
   }
 
   async function loadConversation(): Promise<void> {
-    if (id.value !== null) conversation.value = await get<ConversationEntry[]>(`/api/workitems/${id.value}/conversation`)
+    if (id.value !== null) conversation.value = await get<ConversationEntry[]>(`/api/workitems/${id.value}/conversation${organization.value ? `?${org()}` : ''}`)
   }
 
   /** A live event of one of its jobs (routed by the connection store). */

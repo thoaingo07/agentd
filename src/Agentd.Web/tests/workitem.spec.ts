@@ -13,7 +13,7 @@ import { useWorkItemsStore } from '../ClientApps/dashboard/stores/workItems'
 
 const job = (id: number, state = 'Done', handoff = 'None'): JobSummary => ({
   id, workItemId: 5613, title: 'Refine', repo: 'sysmin', branch: null, state, phase: null, startedAt: '2026-10-03T16:00:00Z',
-  elapsedSeconds: 600, prUrl: null, waitingSince: null, planStatus: 'Approved', handoff, fixRounds: 0, lastError: null, completedAt: null, pendingPermissions: 0,
+  elapsedSeconds: 600, prUrl: null, waitingSince: null, planStatus: 'Approved', handoff, fixRounds: 0, lastError: null, completedAt: null, pendingPermissions: 0, workItemOrganization: null,
 })
 const ev = (seq: number, jobId: number, type: string, payload: object = {}): AgentEvent => ({ seq, jobId, ts: '2026-10-03T16:00:00Z', type, payload })
 const router = () => createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }, { path: '/jobs/:id', name: 'job', component: { template: '<div />' } }, { path: '/workitems/:id', name: 'work-item', component: { template: '<div />' } }] })
@@ -113,6 +113,27 @@ describe('workItems store', () => {
     useConnectionStore().route('2', ev(12, 2, 'agent.other'))
     useConnectionStore().route('2', ev(13, 2, 'PhaseSet', { phase: 'Implement' }))
     expect(store.events.map((e) => e.seq)).toEqual([5, 9, 11, 13])
+  })
+
+  it('asks for the work item in its organization, then keeps the organization the server answered with', async () => {
+    setEventConnectionFactory(() => ({
+      start: async () => {}, stop: async () => {}, unsubscribe: async () => {}, subscribe: async () => {},
+      onEvent: () => {}, onReconnecting: () => {}, onReconnected: () => {}, onClose: () => {},
+    }))
+    const asked: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (req: Request) => {
+      const url = new URL(req.url)
+      asked.push(url.pathname + url.search)
+      const body = url.pathname === '/api/workitems/7' ? { workItemId: 7, organization: 'contoso', title: 'Cart', repo: 'shop', jobs: [], pullRequests: [], conversations: [], firstSeenAt: '2026-10-03T16:00:00Z', lastActivityAt: '2026-10-03T18:00:00Z' }
+        : url.pathname.endsWith('/timeline') ? { events: [], oldestSeq: null, newestSeq: null, hasMore: false } : []
+      return new Response(JSON.stringify(body))
+    }))
+    await useConnectionStore().start()
+
+    await useWorkItemsStore().open(7, 'contoso')
+    await flushPromises()
+
+    expect(asked).toEqual(['/api/workitems/7?org=contoso', '/api/workitems/7/timeline?after=0&limit=500&org=contoso', '/api/workitems/7/conversation?org=contoso'])
   })
 
   it('streams the active job only once the timeline reached its end', async () => {

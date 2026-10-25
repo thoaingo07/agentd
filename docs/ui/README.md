@@ -219,6 +219,10 @@ agentd · ai/1234-fix-login · session 8f3c…      [Discord ↗][Telegram ↗] 
 
 ### 4.3a Work item (`/workitems/:id`)
 
+A work item number is unique only within its Azure DevOps organization: links carry it as `?org=contoso` (every link from a job
+does), and the header shows it. Without it the page shows the latest job's work item with that number. **Run work item**
+takes `5613`, `contoso#5613` or the work item's link.
+
 A work item often spans several jobs: a first run, a rework, review fix rounds, the knowledge hand-off
 and the close-out (Phase 2b). This view tells its **whole story on one page**, and it keeps working
 after the chat thread is deleted, because the history lives in agentd's database.

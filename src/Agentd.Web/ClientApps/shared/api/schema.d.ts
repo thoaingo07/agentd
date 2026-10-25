@@ -2223,6 +2223,7 @@ export interface components {
             completedAt: null | string;
             /** Format: int32 */
             pendingPermissions: number;
+            workItemOrganization: null | string;
         };
         JsonElement: unknown;
         /** @description Cores, load averages (null: unknown), swap, uptime in seconds, and each real disk. */
@@ -2846,10 +2847,14 @@ export interface components {
             parent: null | number;
             tags: string[];
         };
-        /** @description One work item across its jobs (oldest first), with its PRs and chat threads (open or closed). */
+        /**
+         * @description One work item across its jobs (oldest first), with its PRs and chat threads (open or closed). `organization` is its
+         *     Azure DevOps organization (a number is unique only within one); null for jobs from before it was recorded.
+         */
         WorkItemVm: {
             /** Format: int32 */
             workItemId: number;
+            organization: null | string;
             title: string;
             repo: string;
             jobs: components["schemas"]["JobSummaryVm"][];
@@ -3269,7 +3274,9 @@ export interface operations {
     };
     RunWorkItem: {
         parameters: {
-            query?: never;
+            query?: {
+                org?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -3784,7 +3791,9 @@ export interface operations {
     };
     GetWorkItem: {
         parameters: {
-            query?: never;
+            query?: {
+                org?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -3816,6 +3825,7 @@ export interface operations {
     GetWorkItemTimeline: {
         parameters: {
             query?: {
+                org?: string;
                 after?: number;
                 before?: number;
                 limit?: number;
@@ -3850,7 +3860,9 @@ export interface operations {
     };
     GetWorkItemConversation: {
         parameters: {
-            query?: never;
+            query?: {
+                org?: string;
+            };
             header?: never;
             path: {
                 id: number;

@@ -388,7 +388,7 @@ is written once in the Application layer:
   - dedupe;
   - **per-provider user allowlist**, since developer text becomes prompt input;
   - routing by conversation → job;
-  - provider-neutral commands: `status`, `cancel`, `retry`, `logs`, `pause`, and `list` / `run <id>`
+  - provider-neutral commands: `status`, `cancel`, `retry`, `logs`, `pause`, and `list` / `run <id>` (`run contoso#7` for another organization's work item)
     in the parent space.
 - **Replies:** if a job is `WaitingForHuman`, a reply resumes the Claude session. If it is `Running`,
   the reply is queued as the next turn.

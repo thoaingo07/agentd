@@ -136,6 +136,7 @@ public sealed class ApiActionEndpointTests
         using var response = await PostAsync(app, "/api/workitems/5613/run");
         using var active = await PostAsync(app, "/api/workitems/1/run");
         using var bad = await PostAsync(app, "/api/workitems/0/run");
+        using var other = await PostAsync(app, "/api/workitems/7/run?org=contoso");
 
         Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode);
         Assert.AreEqual("/api/jobs/42", response.Headers.Location?.ToString());
@@ -143,6 +144,7 @@ public sealed class ApiActionEndpointTests
         Assert.AreEqual(new ClaimWorkItem(WorkItemId.From(5613), Force: true), _commands[0]);
         Assert.AreEqual(HttpStatusCode.Conflict, active.StatusCode);
         Assert.AreEqual(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.AreEqual(new ClaimWorkItem(WorkItemId.From(7), Force: true, Organization: "contoso"), _commands[^1], "another organization's work item");
     }
 
     [TestMethod]

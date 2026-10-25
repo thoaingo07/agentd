@@ -5,7 +5,7 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'dashboard', component: DashboardView },
-    { path: '/jobs/:id(\\d+)', name: 'job', component: () => import('./views/JobView.vue'), props: (r) => ({ id: Number(r.params.id) }) },
+    { path: '/jobs/:id(\\d+)', name: 'job', component: () => import('./views/JobView.vue'), props: (r) => ({ id: Number(r.params.id), org: typeof r.query.org === 'string' && r.query.org ? r.query.org : null }) },
     { path: '/workitems/:id(\\d+)', name: 'work-item', component: () => import('./views/WorkItemView.vue'), props: (r) => ({ id: Number(r.params.id) }) },
     { path: '/inbox', name: 'inbox', component: () => import('./views/InboxView.vue') },
     { path: '/inbox/:source(job|idea|review|chat|watch|incident)/:id(\\d+)', name: 'inbox-thread', component: () => import('./views/InboxView.vue'), props: (r) => ({ source: String(r.params.source), id: Number(r.params.id) }) },

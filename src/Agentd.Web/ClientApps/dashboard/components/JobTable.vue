@@ -7,6 +7,7 @@ import type { JobState, JobSummary } from '../../shared/api/types'
 import { bytes } from '../../shared/utils/format'
 import { useConfigStore } from '../stores/config'
 import { useResourcesStore } from '../stores/resources'
+import { workItemRoute } from '../workItemRoute'
 
 /** `live: false` (History): no change flash; a Completed column instead of a ticking elapsed time. */
 const props = withDefaults(defineProps<{ jobs: JobSummary[]; pending?: Set<number>; live?: boolean }>(), { pending: undefined, live: true })
@@ -50,7 +51,7 @@ function elapsed(job: JobSummary): string {
 }
 
 function open(job: JobSummary): void {
-  void router.push({ name: 'work-item', params: { id: job.workItemId }, query: { run: String(job.id) } })
+  void router.push(workItemRoute(job.workItemId, job.workItemOrganization, job.id))
 }
 
 function onKey(e: KeyboardEvent): void {
@@ -112,7 +113,7 @@ function onKey(e: KeyboardEvent): void {
           </td>
           <td class="max-w-72">
             <RouterLink
-              :to="{ name: 'work-item', params: { id: job.workItemId } }"
+              :to="workItemRoute(job.workItemId, job.workItemOrganization)"
               class="link font-mono text-[13px] text-muted"
               title="Every run of this work item"
               @click.stop

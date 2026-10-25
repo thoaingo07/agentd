@@ -35,7 +35,7 @@ internal static class ControlEndpoints
             }
         });
 
-        server.MapPost("/control/run/{id:int}", async (int id, string? repo, CancellationToken ct) =>
+        server.MapPost("/control/run/{id:int}", async (int id, string? repo, string? org, CancellationToken ct) =>
         {
             if (WorkItemId.Create(id) is not { IsSuccess: true } workItem)
             {
@@ -57,7 +57,7 @@ internal static class ControlEndpoints
             await using (scope.ConfigureAwait(false))
             {
                 var result = await scope.ServiceProvider.GetRequiredService<ICommandHandler<ClaimWorkItem, JobId>>()
-                    .Handle(new ClaimWorkItem(workItem.Value, Force: true, repository), ct).ConfigureAwait(false);
+                    .Handle(new ClaimWorkItem(workItem.Value, Force: true, repository, string.IsNullOrWhiteSpace(org) ? null : org.Trim()), ct).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
                     return Results.Json(new ControlError(result.Error.Code, result.Error.Message), statusCode: StatusCodes.Status422UnprocessableEntity);

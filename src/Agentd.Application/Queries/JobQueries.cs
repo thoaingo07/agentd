@@ -26,7 +26,8 @@ public sealed record JobSummary(
     int FixRounds,
     string? LastError,
     DateTimeOffset? CompletedAt = null,
-    int PendingPermissions = 0);
+    int PendingPermissions = 0,
+    string? WorkItemOrganization = null);
 
 /// <summary>A job's detail page: the summary plus its threads, plan estimate and live activity.</summary>
 public sealed record JobDetail(
@@ -81,7 +82,7 @@ internal static class JobViews
         job.Id.Value, job.WorkItemId.Value, job.Title, job.Repository.Value, job.Branch?.Value, job.State,
         activity.Get(job.Id).Phase, job.CreatedAt, (job.State.IsTerminal() ? job.UpdatedAt : now) - job.CreatedAt,
         job.PullRequest?.Value.ToString(), job.WaitingSince, job.PlanStatus, job.Handoff, job.FixRounds, job.LastError,
-        job.State.IsTerminal() ? job.UpdatedAt : null, pendingPermissions);
+        job.State.IsTerminal() ? job.UpdatedAt : null, pendingPermissions, job.WorkItemOrg);
 }
 
 /// <summary>Active jobs (those waiting for a human first) and job counts by state.</summary>
