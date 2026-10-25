@@ -287,9 +287,15 @@ internal static class DoctorCommand
         try
         {
             var jobs = services.GetRequiredService<IOptions<JobOptions>>().Value;
-            var waiting = await services.GetRequiredService<IWorkItemSource>()
-                .QueryTaggedAsync(jobs.Tag, jobs.ClaimTag, jobs.States.ToList(), ct).ConfigureAwait(false);
-            return new(check, true, $"work items readable; {waiting.Count} tagged '{jobs.Tag}' and waiting");
+            var source = services.GetRequiredService<IWorkItemSource>();
+            var counts = new List<string>();
+            foreach (var scope in source.Scopes)
+            {
+                var waiting = await source.QueryTaggedAsync(scope, jobs.Tag, jobs.ClaimTag, jobs.States.ToList(), ct).ConfigureAwait(false);
+                counts.Add($"{waiting.Count} in {scope.Organization}/{scope.Project}");
+            }
+
+            return new(check, true, $"work items readable; tagged '{jobs.Tag}' and waiting: {string.Join(", ", counts)}");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -311,7 +317,7 @@ internal static class DoctorCommand
         var results = new List<DoctorResult>();
         foreach (var (organization, signIn) in ado.Organizations.OrderBy(o => o.Key, StringComparer.OrdinalIgnoreCase))
         {
-            var check = $"Azure DevOps {organization} ({signIn.Auth})";
+            var check = $"Azure DevOps {organization} ({signIn.Auth?.ToString() ?? "default sign-in"})";
             try
             {
                 results.Add(new(check, true, $"signed in as {await AdoConnection.WhoAsync(http, organization, ct).ConfigureAwait(false)}"));

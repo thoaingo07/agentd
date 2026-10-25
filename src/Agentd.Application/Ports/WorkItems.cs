@@ -19,21 +19,31 @@ public sealed record WorkItemDetails(
     Guid? AssignedToId = null,
     string? AssignedTo = null,
     string? Type = null,
-    int? ParentId = null);
+    int? ParentId = null,
+    string? Project = null);
 
-/// <summary>Azure DevOps work items (implemented in Infrastructure.AzureDevOps).</summary>
+/// <summary>Where tagged work items are polled: an Azure DevOps organization and one of its projects.</summary>
+public sealed record WorkItemScope(string Organization, string Project);
+
+/// <summary>
+/// Azure DevOps work items (implemented in Infrastructure.AzureDevOps). A work item's number is unique only within its
+/// organization, so every call names it; null is the configured organization (<c>Agentd:AzureDevOps:Organization</c>).
+/// </summary>
 public interface IWorkItemSource
 {
-    Task<IReadOnlyList<WorkItemRef>> QueryTaggedAsync(string tag, string excludeTag, IReadOnlyList<string> states, CancellationToken cancellationToken);
+    /// <summary>What's polled: the configured organization and project first, then each organization's own projects.</summary>
+    IReadOnlyList<WorkItemScope> Scopes { get; }
 
-    Task<WorkItemDetails?> GetAsync(int id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<WorkItemRef>> QueryTaggedAsync(WorkItemScope scope, string tag, string excludeTag, IReadOnlyList<string> states, CancellationToken cancellationToken);
+
+    Task<WorkItemDetails?> GetAsync(string? organization, int id, CancellationToken cancellationToken);
 
     /// <summary>Adds the claim tag guarded by the revision; false if someone else changed the item first.</summary>
-    Task<bool> TryClaimAsync(int id, int rev, string claimTag, CancellationToken cancellationToken);
+    Task<bool> TryClaimAsync(string? organization, int id, int rev, string claimTag, CancellationToken cancellationToken);
 
-    Task AddCommentAsync(int id, string text, CancellationToken cancellationToken);
+    Task AddCommentAsync(string? organization, int id, string text, CancellationToken cancellationToken);
 
-    /// <summary>Creates a work item (the only write besides tags and comments): returns its id and web link.</summary>
+    /// <summary>Creates a work item (the only write besides tags and comments) in its organization and project: returns its id and web link.</summary>
     Task<CreatedWorkItem> CreateAsync(NewWorkItem item, CancellationToken cancellationToken);
 }
 
@@ -46,6 +56,9 @@ public interface IWorkItemSource
 /// <param name="Estimate">Story points (stories) or hours (tasks).</param>
 /// <param name="ParentId">The parent work item (a task's story).</param>
 /// <param name="AreaPath">The area path; null = the project default.</param>
-public sealed record NewWorkItem(string Type, string Title, string? Description, string? AcceptanceCriteria, IReadOnlyList<string> Tags, double? Estimate, int? ParentId, string? AreaPath);
+/// <param name="Organization">Where to create it (a repository's organization); null = the configured one.</param>
+/// <param name="Project">Its project (the repository's); null = the configured one.</param>
+public sealed record NewWorkItem(string Type, string Title, string? Description, string? AcceptanceCriteria, IReadOnlyList<string> Tags, double? Estimate, int? ParentId, string? AreaPath,
+    string? Organization = null, string? Project = null);
 
 public sealed record CreatedWorkItem(int Id, Uri? Url);

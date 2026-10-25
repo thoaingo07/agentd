@@ -33,7 +33,7 @@ public sealed class OrganizationAuthProvider(IAdoAuthProvider fallback, IOptions
 
     /// <summary>The sign-in calls to <paramref name="organization"/> use.</summary>
     public IAdoAuthProvider For(string? organization) =>
-        string.IsNullOrWhiteSpace(organization) || !options.Value.Organizations.TryGetValue(organization.Trim(), out var own)
+        string.IsNullOrWhiteSpace(organization) || !options.Value.Organizations.TryGetValue(organization.Trim(), out var own) || own.Auth is null
             ? fallback
             : _providers.GetOrAdd(organization.Trim(), name => Create(own, $"Agentd:AzureDevOps:Organizations:{name}"));
 

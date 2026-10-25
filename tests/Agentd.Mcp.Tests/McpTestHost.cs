@@ -212,14 +212,16 @@ internal sealed class McpTestHost : IAsyncDisposable
 
     private sealed class WorkItems : IWorkItemSource
     {
-        public Task<WorkItemDetails?> GetAsync(int id, CancellationToken cancellationToken) =>
+        public IReadOnlyList<WorkItemScope> Scopes { get; } = [new("ermsystem", "Portal")];
+
+        public Task<WorkItemDetails?> GetAsync(string? organization, int id, CancellationToken cancellationToken) =>
             Task.FromResult<WorkItemDetails?>(new(id, 1, "Fix login", "Active", "Portal", [], "The redirect loops.", "Redirects once.", null, [], null));
 
-        public Task<IReadOnlyList<WorkItemRef>> QueryTaggedAsync(string tag, string excludeTag, IReadOnlyList<string> states, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<WorkItemRef>> QueryTaggedAsync(WorkItemScope scope, string tag, string excludeTag, IReadOnlyList<string> states, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<bool> TryClaimAsync(int id, int rev, string claimTag, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> TryClaimAsync(string? organization, int id, int rev, string claimTag, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task AddCommentAsync(int id, string text, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task AddCommentAsync(string? organization, int id, string text, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task<CreatedWorkItem> CreateAsync(NewWorkItem item, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

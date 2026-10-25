@@ -57,7 +57,11 @@ public sealed class AzureDevOpsOptions
 /// <summary>One organization's own sign-in (<see cref="AzureDevOpsOptions.Organizations"/>); secrets from secrets/env/Key Vault only.</summary>
 public sealed class AzureDevOpsSignIn
 {
-    public AzureDevOpsAuth Auth { get; set; } = AzureDevOpsAuth.AzCli;
+    /// <summary>How it signs in; null: like the default settings (an entry only for its <see cref="Projects"/>).</summary>
+    public AzureDevOpsAuth? Auth { get; set; }
+
+    /// <summary>Its projects whose tagged work items agentd picks up (none: it only signs in, for its repositories' PRs).</summary>
+    public List<string> Projects { get; set; } = [];
 
     public string? Pat { get; set; }
 

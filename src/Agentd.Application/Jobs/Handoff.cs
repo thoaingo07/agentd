@@ -45,7 +45,7 @@ public sealed class StartHandoffHandler(
         var worktree = await worktrees.RecreateAsync(repository, job.WorkItemId, branch, cancellationToken).ConfigureAwait(false);
         if (onBehalf is not null && workItems is not null)
         {
-            var item = await workItems.GetAsync(job.WorkItemId.Value, cancellationToken).ConfigureAwait(false);
+            var item = await workItems.GetAsync(job.WorkItemOrg, job.WorkItemId.Value, cancellationToken).ConfigureAwait(false);
             var author = await onBehalf.CommitAuthorAsync(item?.AssignedToId, item?.AssignedTo, job.Id, cancellationToken).ConfigureAwait(false);
             await worktrees.SetCommitAuthorAsync(worktree, author, cancellationToken).ConfigureAwait(false);
         }

@@ -116,16 +116,34 @@ internal sealed class FakeWorkItems : IWorkItemSource
 
     public bool LoseClaimRace { get; set; }
 
-    public Task<IReadOnlyList<WorkItemRef>> QueryTaggedAsync(string tag, string excludeTag, IReadOnlyList<string> states, CancellationToken cancellationToken) =>
+    /// <summary>The configured organization and project first, as the real source.</summary>
+    public List<WorkItemScope> ScopeList { get; } = [new("ermsystem", "Portal")];
+
+    public IReadOnlyList<WorkItemScope> Scopes => ScopeList;
+
+    /// <summary>The organizations an item is in, by id (not listed: only the configured one).</summary>
+    public Dictionary<int, string[]> OrganizationsOf { get; } = [];
+
+    /// <summary>The organization each call named (null: the configured one).</summary>
+    public List<string?> Organizations { get; } = [];
+
+    private bool In(int id, string? organization) =>
+        (OrganizationsOf.TryGetValue(id, out var orgs) ? orgs : [ScopeList[0].Organization]).Contains(organization ?? ScopeList[0].Organization, StringComparer.OrdinalIgnoreCase);
+
+    public Task<IReadOnlyList<WorkItemRef>> QueryTaggedAsync(WorkItemScope scope, string tag, string excludeTag, IReadOnlyList<string> states, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<WorkItemRef>>(Items.Values
-            .Where(i => i.Tags.Contains(tag) && !Claimed.Contains(i.Id) && states.Contains(i.State))
+            .Where(i => i.Tags.Contains(tag) && !Claimed.Contains(i.Id) && states.Contains(i.State) && In(i.Id, scope.Organization))
             .Select(i => new WorkItemRef(i.Id, i.Rev)).ToList());
 
-    public Task<WorkItemDetails?> GetAsync(int id, CancellationToken cancellationToken) =>
-        Task.FromResult(Items.TryGetValue(id, out var i) ? i : null);
-
-    public Task<bool> TryClaimAsync(int id, int rev, string claimTag, CancellationToken cancellationToken)
+    public Task<WorkItemDetails?> GetAsync(string? organization, int id, CancellationToken cancellationToken)
     {
+        Organizations.Add(organization);
+        return Task.FromResult(Items.TryGetValue(id, out var i) && In(id, organization) ? i : null);
+    }
+
+    public Task<bool> TryClaimAsync(string? organization, int id, int rev, string claimTag, CancellationToken cancellationToken)
+    {
+        Organizations.Add(organization);
         if (LoseClaimRace)
         {
             return Task.FromResult(false);
@@ -140,8 +158,9 @@ internal sealed class FakeWorkItems : IWorkItemSource
 
     public List<Guid?> CommentedAs { get; } = [];
 
-    public Task AddCommentAsync(int id, string text, CancellationToken cancellationToken)
+    public Task AddCommentAsync(string? organization, int id, string text, CancellationToken cancellationToken)
     {
+        Organizations.Add(organization);
         Comments.Add((id, text));
         CommentedAs.Add(ActingAs?.Invoke());
         if (Items.TryGetValue(id, out var item))

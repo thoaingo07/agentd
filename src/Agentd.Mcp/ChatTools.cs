@@ -43,7 +43,7 @@ public sealed class ChatTools(IAzureDevOpsSearch search, IWorkItemSource workIte
     [McpServerTool(Name = "ado_get_work_item"), Description("One work item: title, state, area, tags, description, acceptance criteria, repro steps and comments.")]
     public async Task<string> GetWorkItem([Description("The work item id.")] int id, CancellationToken cancellationToken = default)
     {
-        var item = await Ado(() => workItems.GetAsync(id, cancellationToken)).ConfigureAwait(false);
+        var item = await Ado(() => workItems.GetAsync(null, id, cancellationToken)).ConfigureAwait(false);
         if (item is null)
         {
             return $"Work item #{id} doesn't exist (or isn't visible).";

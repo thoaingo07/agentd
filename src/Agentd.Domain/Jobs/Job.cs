@@ -26,6 +26,9 @@ public sealed class Job : AggregateRoot<JobId>
     /// </summary>
     public string WorkItemOrganization { get; private set; } = string.Empty;
 
+    /// <summary><see cref="WorkItemOrganization"/>, or null when it isn't known (then the configured organization is meant).</summary>
+    public string? WorkItemOrg => WorkItemOrganization.Length > 0 ? WorkItemOrganization : null;
+
     public string Title { get; private set; } = string.Empty;
 
     public JobState State { get; private set; }

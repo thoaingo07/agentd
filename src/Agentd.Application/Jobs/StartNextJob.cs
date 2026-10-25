@@ -58,7 +58,7 @@ public sealed class StartNextJobHandler(
             }
             else
             {
-                item = await workItems.GetAsync(job.WorkItemId.Value, cancellationToken).ConfigureAwait(false)
+                item = await workItems.GetAsync(job.WorkItemOrg, job.WorkItemId.Value, cancellationToken).ConfigureAwait(false)
                     ?? throw new InvalidOperationException($"Work item {job.WorkItemId} no longer exists.");
                 prompt = TaskPromptBuilder.Build(item, branch, repository.BaseBranch,
                     options.Value.RequirePlanApproval && !item.Tags.Contains(options.Value.AutoTag, StringComparer.OrdinalIgnoreCase),
@@ -90,7 +90,7 @@ public sealed class StartNextJobHandler(
             // The commits go under the assignee's name when they've connected; otherwise they're asked (once) to.
             if (onBehalf is not null)
             {
-                item ??= await workItems.GetAsync(job.WorkItemId.Value, cancellationToken).ConfigureAwait(false);
+                item ??= await workItems.GetAsync(job.WorkItemOrg, job.WorkItemId.Value, cancellationToken).ConfigureAwait(false);
                 var author = await onBehalf.CommitAuthorAsync(item?.AssignedToId, item?.AssignedTo, job.Id, cancellationToken).ConfigureAwait(false);
                 await worktrees.SetCommitAuthorAsync(worktree, author, cancellationToken).ConfigureAwait(false);
             }

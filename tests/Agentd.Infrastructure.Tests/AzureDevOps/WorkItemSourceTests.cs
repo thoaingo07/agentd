@@ -30,6 +30,8 @@ public sealed class WorkItemSourceTests
         { "comments": [ { "text": "<p>Keep it simple</p>", "createdBy": { "displayName": "tngo" }, "createdDate": "2026-09-28T10:00:00Z" } ] }
         """;
 
+    private static readonly Agentd.Application.Ports.WorkItemScope s_scope = new("ermsystem", "Portal");
+
     private static AzureDevOpsWorkItemSource Source(FakeAdo ado) =>
         new(ado.Client(), Options.Create(new AzureDevOpsOptions { Organization = "ermsystem", Project = "Portal" }));
 
@@ -51,7 +53,7 @@ public sealed class WorkItemSourceTests
             .On(HttpMethod.Post, "/ermsystem/Portal/_apis/wit/wiql", HttpStatusCode.OK, """{ "workItems": [ { "id": 1 }, { "id": 2 } ] }""")
             .On(HttpMethod.Post, "/ermsystem/_apis/wit/workitemsbatch", HttpStatusCode.OK, """{ "value": [ { "id": 1, "rev": 3 }, { "id": 2, "rev": 9 } ] }""");
 
-        var refs = await Source(ado).QueryTaggedAsync("ai-workflow", "ai-in-progress", ["Active"], default);
+        var refs = await Source(ado).QueryTaggedAsync(s_scope, "ai-workflow", "ai-in-progress", ["Active"], default);
 
         Assert.HasCount(2, refs);
         Assert.AreEqual(9, refs[1].Rev);
@@ -65,7 +67,7 @@ public sealed class WorkItemSourceTests
             .On(HttpMethod.Get, "/ermsystem/_apis/wit/workitems/1234", HttpStatusCode.OK, Item)
             .On(HttpMethod.Get, "/ermsystem/Portal/_apis/wit/workItems/1234/comments", HttpStatusCode.OK, Comments);
 
-        var item = (await Source(ado).GetAsync(1234, default))!;
+        var item = (await Source(ado).GetAsync(null, 1234, default))!;
 
         Assert.AreEqual(7, item.Rev);
         Assert.AreEqual("Fix login redirect", item.Title);
@@ -81,7 +83,7 @@ public sealed class WorkItemSourceTests
 
     [TestMethod]
     public async Task Get_unknown_item_returns_null() =>
-        Assert.IsNull(await Source(new FakeAdo()).GetAsync(404, default));
+        Assert.IsNull(await Source(new FakeAdo()).GetAsync(null, 404, default));
 
     [TestMethod]
     public async Task Claim_patches_with_a_rev_test_and_keeps_existing_tags()
@@ -91,7 +93,7 @@ public sealed class WorkItemSourceTests
             .On(HttpMethod.Get, "/ermsystem/Portal/_apis/wit/workItems/1234/comments", HttpStatusCode.OK, Comments)
             .On(HttpMethod.Patch, "/ermsystem/_apis/wit/workitems/1234", HttpStatusCode.OK, "{}");
 
-        Assert.IsTrue(await Source(ado).TryClaimAsync(1234, 7, "ai-in-progress", default));
+        Assert.IsTrue(await Source(ado).TryClaimAsync(null, 1234, 7, "ai-in-progress", default));
 
         var patch = ado.Requests.Single(r => r.Method == HttpMethod.Patch);
         Assert.AreEqual("application/json-patch+json", patch.ContentType);
@@ -108,7 +110,7 @@ public sealed class WorkItemSourceTests
             .On(HttpMethod.Get, "/ermsystem/_apis/wit/workitems/1234", HttpStatusCode.OK, Item)
             .On(HttpMethod.Get, "/ermsystem/Portal/_apis/wit/workItems/1234/comments", HttpStatusCode.OK, Comments);
 
-        Assert.IsFalse(await Source(ado).TryClaimAsync(1234, 6, "ai-in-progress", default));
+        Assert.IsFalse(await Source(ado).TryClaimAsync(null, 1234, 6, "ai-in-progress", default));
         Assert.IsFalse(ado.Requests.Any(r => r.Method == HttpMethod.Patch));
     }
 
@@ -123,7 +125,7 @@ public sealed class WorkItemSourceTests
             .On(HttpMethod.Get, "/ermsystem/Portal/_apis/wit/workItems/1234/comments", HttpStatusCode.OK, Comments)
             .On(HttpMethod.Patch, "/ermsystem/_apis/wit/workitems/1234", status, body);
 
-        Assert.IsFalse(await Source(ado).TryClaimAsync(1234, 7, "ai-in-progress", default));
+        Assert.IsFalse(await Source(ado).TryClaimAsync(null, 1234, 7, "ai-in-progress", default));
     }
 
     [TestMethod]
@@ -134,7 +136,7 @@ public sealed class WorkItemSourceTests
             .On(HttpMethod.Get, "/ermsystem/Portal/_apis/wit/workItems/1234/comments", HttpStatusCode.OK, Comments)
             .On(HttpMethod.Patch, "/ermsystem/_apis/wit/workitems/1234", HttpStatusCode.InternalServerError, "{}");
 
-        await Assert.ThrowsExactlyAsync<AdoException>(() => Source(ado).TryClaimAsync(1234, 7, "ai-in-progress", default));
+        await Assert.ThrowsExactlyAsync<AdoException>(() => Source(ado).TryClaimAsync(null, 1234, 7, "ai-in-progress", default));
     }
 
     [TestMethod]
@@ -144,20 +146,22 @@ public sealed class WorkItemSourceTests
     {
         var ado = new FakeAdo().On(HttpMethod.Post, "/ermsystem/Portal/_apis/wit/wiql", status, "<html>sign in</html>");
 
-        var ex = await Assert.ThrowsExactlyAsync<AdoException>(() => Source(ado).QueryTaggedAsync("t", "c", [], default));
+        var ex = await Assert.ThrowsExactlyAsync<AdoException>(() => Source(ado).QueryTaggedAsync(s_scope, "t", "c", [], default));
 
         Assert.AreEqual(401, ex.StatusCode);
         StringAssert.Contains(ex.Message, "rejected the credentials");
     }
 
     [TestMethod]
-    public async Task Comments_are_html_escaped()
+    public async Task Comments_are_html_escaped_and_go_to_the_work_items_own_project()
     {
-        var ado = new FakeAdo().On(HttpMethod.Post, "/ermsystem/Portal/_apis/wit/workItems/1/comments", HttpStatusCode.OK, "{}");
+        var ado = new FakeAdo()
+            .On(HttpMethod.Get, "/ermsystem/_apis/wit/workitems/1", HttpStatusCode.OK, """{"id":1,"fields":{"System.TeamProject":"Shop"}}""")
+            .On(HttpMethod.Post, "/ermsystem/Shop/_apis/wit/workItems/1/comments", HttpStatusCode.OK, "{}");
 
-        await Source(ado).AddCommentAsync(1, "agentd <script>alert(1)</script> & done", default);
+        await Source(ado).AddCommentAsync(null, 1, "agentd <script>alert(1)</script> & done", default);
 
-        var text = JsonNode.Parse(ado.Requests.Single().Body!)!["text"]!.GetValue<string>();
+        var text = JsonNode.Parse(ado.Requests[^1].Body!)!["text"]!.GetValue<string>();
         Assert.AreEqual("agentd &lt;script&gt;alert(1)&lt;/script&gt; &amp; done", text);
     }
 
@@ -182,6 +186,39 @@ public sealed class WorkItemSourceTests
         Assert.AreEqual("Portal\\Platform", ops["/fields/System.AreaPath"].GetValue<string>());
         Assert.AreEqual("System.LinkTypes.Hierarchy-Reverse", ops["/relations/-"]["rel"]!.GetValue<string>());
         StringAssert.EndsWith(ops["/relations/-"]["url"]!.GetValue<string>(), "ermsystem/_apis/wit/workItems/9001");
+    }
+
+    [TestMethod]
+    public void It_polls_the_configured_project_then_each_organizations_own_projects_once()
+    {
+        var options = new AzureDevOpsOptions { Organization = "ermsystem", Project = "Portal" };
+        options.Organizations["contoso"] = new AzureDevOpsSignIn { Projects = ["Shop", "shop", "Ops", " "] };
+        options.Organizations["fabrikam"] = new AzureDevOpsSignIn { Auth = AzureDevOpsAuth.Pat };   // sign-in only
+        options.Organizations["ermsystem"] = new AzureDevOpsSignIn { Projects = ["portal", "Tools"] };
+
+        var scopes = new AzureDevOpsWorkItemSource(new HttpClient(), Options.Create(options)).Scopes;
+
+        CollectionAssert.AreEqual(new[] { "ermsystem/Portal", "contoso/Shop", "contoso/Ops", "ermsystem/Tools" }, scopes.Select(s => $"{s.Organization}/{s.Project}").ToArray());
+    }
+
+    [TestMethod]
+    public async Task Another_organizations_work_items_are_read_claimed_and_created_there()
+    {
+        var ado = new FakeAdo()
+            .On(HttpMethod.Post, "/contoso/Shop/_apis/wit/wiql", HttpStatusCode.OK, """{"workItems":[{"id":7}]}""")
+            .On(HttpMethod.Post, "/contoso/_apis/wit/workitemsbatch", HttpStatusCode.OK, """{"value":[{"id":7,"rev":2}]}""")
+            .On(HttpMethod.Get, "/contoso/_apis/wit/workitems/7", HttpStatusCode.OK, """{"id":7,"rev":2,"fields":{"System.Title":"Cart","System.TeamProject":"Shop","System.Tags":"ai-workflow"}}""")
+            .On(HttpMethod.Get, "/contoso/Shop/_apis/wit/workItems/7/comments", HttpStatusCode.OK, """{"comments":[]}""")
+            .On(HttpMethod.Post, "/contoso/Shop/_apis/wit/workitems/$Task", HttpStatusCode.OK, """{"id":8}""");
+
+        var refs = await Source(ado).QueryTaggedAsync(new("contoso", "Shop"), "ai-workflow", "ai-in-progress", ["Active"], default);
+        var item = await Source(ado).GetAsync("contoso", 7, default);
+        await Source(ado).CreateAsync(new Agentd.Application.Ports.NewWorkItem("Task", "Cart total", null, null, [], null, 7, null, "contoso", "Shop"), default);
+
+        Assert.AreEqual(7, refs.Single().Id);
+        Assert.AreEqual(("Cart", "Shop"), (item!.Title, item.Project));
+        Assert.IsTrue(ado.Requests.All(r => r.Url.Contains("/contoso/", StringComparison.Ordinal)), "never the configured organization");
+        StringAssert.EndsWith(JsonNode.Parse(ado.Requests[^1].Body!)!.AsArray().Single(o => o!["path"]!.GetValue<string>() == "/relations/-")!["value"]!["url"]!.GetValue<string>(), "contoso/_apis/wit/workItems/7");
     }
 
     [TestMethod]

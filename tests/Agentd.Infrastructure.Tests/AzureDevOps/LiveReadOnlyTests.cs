@@ -35,13 +35,13 @@ public sealed class LiveReadOnlyTests
         var source = new AzureDevOpsWorkItemSource(http, Options.Create(new AzureDevOpsOptions { Organization = org, Project = project }));
 
         // The same tagged query agentd polls with (may legitimately return nothing): proves auth + WIQL.
-        var refs = await source.QueryTaggedAsync("ai-workflow", "ai-in-progress", ["New", "Active", "To Do", "Doing"], default);
+        var refs = await source.QueryTaggedAsync(source.Scopes[0], "ai-workflow", "ai-in-progress", ["New", "Active", "To Do", "Doing"], default);
         Assert.IsNotNull(refs);
 
         // Optionally read one known item: AGENTD_LIVE_ADO_ITEM=<id>.
         if (int.TryParse(Environment.GetEnvironmentVariable("AGENTD_LIVE_ADO_ITEM"), out var id))
         {
-            var item = await source.GetAsync(id, default);
+            var item = await source.GetAsync(null, id, default);
             Assert.IsNotNull(item);
             Assert.IsFalse(string.IsNullOrWhiteSpace(item.Title));
         }
