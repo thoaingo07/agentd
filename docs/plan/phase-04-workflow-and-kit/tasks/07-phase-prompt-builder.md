@@ -1,5 +1,9 @@
 # T4.7 — Phase prompt builder (`IPhasePromptBuilder`)
 
+> **Changed 2026-10-24:** the kit has no `verify` commands and agentd runs no build, test or lint commands itself; the
+> checks stay in the repository's git hooks and PR pipeline ([ai-sdlc-kit.md](../../../architect/ai-sdlc-kit.md) §3.2).
+> Drop the `verify` parts of this task when it's built.
+
 | Phase | Depends on | Size | Layer / project |
 |---|---|---|---|
 | 4 | T4.2, T4.5 | M | `Agentd.Application` |

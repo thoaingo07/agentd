@@ -1,16 +1,11 @@
 using System.Collections;
+using Agentd.Application.Ports;
 
 namespace Agentd.Infrastructure.Claude;
 
 /// <summary>Builds an agent process environment without agentd's secrets or infrastructure settings.</summary>
 public static class SafeEnvironment
 {
-    private static readonly string[] s_removedPrefixes =
-    [
-        "Agentd__", "AGENTD_", "ConnectionStrings__", "ASPNETCORE_", "DOTNET_", "OTEL_", "AZURE_", "services__",
-        "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "AZURE_DEVOPS_EXT_PAT",
-    ];
-
     public static Dictionary<string, string> Build(IDictionary current, ClaudeOptions options)
     {
         ArgumentNullException.ThrowIfNull(current);
@@ -19,7 +14,7 @@ public static class SafeEnvironment
         foreach (DictionaryEntry entry in current)
         {
             var key = (string)entry.Key;
-            if (!s_removedPrefixes.Any(p => key.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+            if (!DaemonEnvironment.IsDaemonOnly(key))
             {
                 env[key] = entry.Value?.ToString() ?? string.Empty;
             }

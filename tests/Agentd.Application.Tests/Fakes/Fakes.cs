@@ -339,6 +339,9 @@ internal sealed class FakeWorktrees : IWorktreeManager
     /// <summary>What CommitAllAsync answers (null: nothing changed).</summary>
     public string? NextCommit { get; set; } = "c0ffee1";
 
+    /// <summary>What the repository's hooks print when they refuse the next commits, in order.</summary>
+    public Queue<string> CommitRefusals { get; } = new();
+
     public Exception? PushFailure { get; set; }
 
     /// <summary>The commit author set on each worktree (null: agentd's).</summary>
@@ -369,7 +372,9 @@ internal sealed class FakeWorktrees : IWorktreeManager
     public Task<string?> CommitAllAsync(string path, string message, CancellationToken cancellationToken)
     {
         CommittedAll.Add((path, message));
-        return Task.FromResult(NextCommit);
+        return CommitRefusals.TryDequeue(out var output)
+            ? throw new CommitRefusedException("The commit was refused (1).", output)
+            : Task.FromResult(NextCommit);
     }
 
     public Task PushHeadAsync(string path, string branch, CancellationToken cancellationToken)

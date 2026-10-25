@@ -99,7 +99,10 @@ public interface IWorktreeManager
     /// <summary>Which of <paramref name="files"/> still hold conflict markers (<c>&lt;&lt;&lt;&lt;&lt;&lt;&lt; </c>) in the checkout.</summary>
     Task<IReadOnlyList<string>> ConflictMarkersAsync(string path, IReadOnlyList<string> files, CancellationToken cancellationToken);
 
-    /// <summary>Commits everything changed in the checkout at <paramref name="path"/> as agentd; null when nothing changed.</summary>
+    /// <summary>
+    /// Commits everything changed in the checkout at <paramref name="path"/> as agentd, with the repository's git hooks; null when
+    /// nothing changed. A hook that refuses the commit throws <see cref="CommitRefusedException"/> with what it printed.
+    /// </summary>
     Task<string?> CommitAllAsync(string path, string message, CancellationToken cancellationToken);
 
     /// <summary>
@@ -117,6 +120,29 @@ public interface IWorktreeManager
     /// file or the reference doesn't exist.
     /// </summary>
     Task<FileText?> ReadFileAsync(Repository repository, string reference, string path, int maxBytes, CancellationToken cancellationToken);
+}
+
+/// <summary>The repository's git hooks (pre-commit, commit-msg) refused a commit; <see cref="Output"/> is what they printed.</summary>
+public sealed class CommitRefusedException : Exception
+{
+    public CommitRefusedException()
+    {
+    }
+
+    public CommitRefusedException(string message)
+        : base(message)
+    {
+    }
+
+    public CommitRefusedException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+
+    public CommitRefusedException(string message, string output)
+        : base(message) => Output = output;
+
+    public string Output { get; } = string.Empty;
 }
 
 /// <summary>A file's text, or its start when it was longer than asked (<see cref="Truncated"/>).</summary>

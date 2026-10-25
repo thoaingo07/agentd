@@ -350,6 +350,9 @@ public sealed partial class GitWorktreeManager(GitCli git, IOptions<GitOptions> 
         return found.ExitCode == 0 ? found.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [];
     }
 
+    /// <summary>The most of a refusing hook's output kept (its end, where the errors usually are).</summary>
+    internal const int MaxHookOutput = 8 * 1024;
+
     public async Task<string?> CommitAllAsync(string path, string message, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -360,7 +363,14 @@ public sealed partial class GitWorktreeManager(GitCli git, IOptions<GitOptions> 
             return null;   // nothing changed
         }
 
-        await git.RunAsync(path, ["commit", "--no-verify", "-m", message], cancellationToken).ConfigureAwait(false);
+        // The repository's hooks run (in git's environment, without agentd's settings); what they print is the reason they refused.
+        var commit = await git.RunAsync(path, ["commit", "-m", message], cancellationToken, throwOnError: false).ConfigureAwait(false);
+        if (commit.ExitCode != 0)
+        {
+            var output = string.Join('\n', new[] { commit.StandardOutput, commit.StandardError }.Where(o => o.Length > 0));
+            throw new CommitRefusedException($"The commit was refused ({commit.ExitCode}).", output.Length > MaxHookOutput ? output[^MaxHookOutput..] : output);
+        }
+
         return (await git.RunAsync(path, ["rev-parse", "HEAD"], cancellationToken).ConfigureAwait(false)).StandardOutput;
     }
 

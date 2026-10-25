@@ -76,6 +76,36 @@ public sealed class ReviewSessionFixerTests
     }
 
     [TestMethod]
+    public async Task A_hook_that_refuses_the_commit_gets_one_more_fixer_turn_then_the_fix_fails_with_what_it_said()
+    {
+        var fixedOnRetry = await ReadyPrReviewAsync();
+        var (send, fixer) = Wire();
+        _t.Worktrees.CommitRefusals.Enqueue("src/Sync.cs(41): error IDE0055: Fix formatting");
+        await send.SendAsync(fixedOnRetry, ReviewSessionSend.FixIt, default);
+        await fixer.Start(fixedOnRetry);
+
+        var first = _agent.Turns[0];
+        var retry = _agent.Turns[1];
+        Assert.AreEqual((first.Session, true), (retry.Session, retry.Resume), "the same fixer session, resumed");
+        StringAssert.Contains(retry.Prompt, "<hook-output>\nsrc/Sync.cs(41): error IDE0055: Fix formatting\n</hook-output>");
+        StringAssert.Contains(retry.Prompt, "never by skipping or changing the hooks");
+        Assert.HasCount(2, _t.Worktrees.CommittedAll, "committed again after the retry");
+        Assert.AreEqual("ai/5617-deploy", _t.Worktrees.PushedHeads.Single().Branch);
+        StringAssert.StartsWith(_store.Sessions[fixedOnRetry].SentTo, "fix:");
+
+        var refused = await ReadyPrReviewAsync();
+        _t.Worktrees.CommitRefusals.Enqueue("lint: 2 problems");
+        _t.Worktrees.CommitRefusals.Enqueue("lint: 1 problem\nsrc/Sync.cs:41 no-unbounded-read");
+        await send.SendAsync(refused, ReviewSessionSend.FixIt, default);
+        await fixer.Start(refused);
+
+        Assert.AreEqual(ReviewSessionFixer.Failed, _store.Sessions[refused].SentTo);
+        Assert.AreEqual("The repository's git hooks refused the fix: lint: 1 problem src/Sync.cs:41 no-unbounded-read", _store.Sessions[refused].Error);
+        Assert.HasCount(4, _agent.Turns, "one retry each, never more");
+        Assert.HasCount(1, _t.Worktrees.PushedHeads, "nothing refused is pushed");
+    }
+
+    [TestMethod]
     public async Task A_commit_range_has_no_branch_to_fix()
     {
         var id = await _store.InsertAsync("sysmin", ReviewTargets.Range, null, "h1", "m1", "dev@example.com", null, null, default);

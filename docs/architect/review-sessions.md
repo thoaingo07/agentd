@@ -361,7 +361,8 @@ with integration tests, including parallel callers for decisions and comments on
    - 6a: Post to the PR (under the reviewer's name when connected: the on-behalf-of part 3b; `ReviewSessionSend`)
      and Copy as text; the shared text is `ReviewFeedback`, also what `agentd review` sends;
    - 6b: Fix it (`ReviewSessionFixer`): a `ReviewFix` turn (the only thread turn that may edit: `acceptEdits`, no commit
-     or push tools) on a checkout of the reviewed commit, agentd commits as agentd and pushes `HEAD:refs/heads/<branch>`
+     or push tools) on a checkout of the reviewed commit, agentd commits as agentd (with the repository's git hooks: one that
+     refuses gives the fixer one more turn with its output, [ai-sdlc-kit.md](ai-sdlc-kit.md) §3.2) and pushes `HEAD:refs/heads/<branch>`
      (never forced, so a branch that moved on refuses it), then starts the next review of the PR or branch. Progress
      is the session's `sent_to`: `fix:running`, `fix:<next review>:<commit>`, `fix:nochange`, `fix:failed` (+ error).
      Decided 2026-10-10: fixes go to the PR's own branch, round after round, not to a separate fix PR.

@@ -196,6 +196,53 @@ public sealed class GitWorktreeManagerTests
     }
 
     [TestMethod]
+    public async Task A_commit_runs_the_repositorys_hooks_without_agentds_secrets_and_a_refusing_hook_says_why()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Inconclusive("The hooks here are shell scripts.");
+        }
+
+        using var box = new GitSandbox();
+        var id = Guid.NewGuid().ToString("N");
+        Environment.SetEnvironmentVariable($"ConnectionStrings__hook{id}", "daemon-secret");
+        Environment.SetEnvironmentVariable($"HOOKTEST_{id}", "visible");
+        try
+        {
+            await box.Manager.EnsureCloneAsync(box.Repository, default);
+            var head = (await box.Manager.ResolveCommitAsync(box.Repository, "develop", default))!;
+            var path = await box.Manager.CheckoutCommitAsync(box.Repository, "review-fix-hooks", head, default);
+            var hooks = Path.Combine(box.Root, "hooks");
+            Directory.CreateDirectory(hooks);
+            var seen = Path.Combine(box.Root, "hook-env.txt");
+            var hook = Path.Combine(hooks, "pre-commit");
+            File.WriteAllText(hook, $"#!/bin/sh\nenv > \"{seen}\"\nif grep -q TODO A.cs; then echo 'A.cs: no TODOs allowed'; exit 1; fi\n");
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            GitSandbox.Run(path, "config", "core.hooksPath", hooks);
+
+            File.WriteAllText(Path.Combine(path, "A.cs"), "class A {} // TODO\n");
+            var refused = await Assert.ThrowsAsync<CommitRefusedException>(() => box.Manager.CommitAllAsync(path, "fix: todo", default));
+            File.WriteAllText(Path.Combine(path, "A.cs"), "class A {}\n");
+            var commit = await box.Manager.CommitAllAsync(path, "fix: no todo", default);
+
+            StringAssert.Contains(refused.Output, "A.cs: no TODOs allowed", "what the hook printed is the reason");
+            Assert.AreEqual(commit, GitSandbox.Run(path, "rev-parse", "HEAD"), "a hook that passes lets the commit through");
+            var env = File.ReadAllText(seen);
+            StringAssert.Contains(env, $"HOOKTEST_{id}=visible");
+            Assert.DoesNotContain("daemon-secret", env, "agentd's settings never reach the repository's hooks");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable($"ConnectionStrings__hook{id}", null);
+            Environment.SetEnvironmentVariable($"HOOKTEST_{id}", null);
+        }
+    }
+
+    [TestMethod]
     public async Task Creating_again_reuses_the_existing_worktree()
     {
         using var box = new GitSandbox();
