@@ -14,7 +14,8 @@ namespace Agentd.Application.Jobs;
 /// a merged PR finishes the job, an abandoned one cancels it, new open reviewer comments, a failed PR build
 /// (build validation) or merge conflicts with the target start a fix round in the same session (up to
 /// <see cref="JobOptions.MaxFixRounds"/>; each failed run and each conflicted PR head once), and when every
-/// thread is resolved "ready to complete" is announced once per round. Returns the jobs changed.
+/// thread is resolved "ready to complete" is announced once per round. With <see cref="JobOptions.GreenBeforeReady"/>, agentd's
+/// draft PR goes to the reviewers once its build passes. Returns the jobs changed.
 /// </summary>
 public sealed record ReviewPullRequests;
 
@@ -27,7 +28,8 @@ public sealed class ReviewPullRequestsHandler(
     ICommandHandler<StartHandoff, Unit> handoff,
     ICommandHandler<RequestCloseOut, Unit> closeOut,
     IOptions<JobOptions> options,
-    IAzureDevOpsSearch? search = null) : ICommandHandler<ReviewPullRequests, int>
+    IAzureDevOpsSearch? search = null,
+    IClock? clock = null) : ICommandHandler<ReviewPullRequests, int>
 {
     private const int MaxLogTail = 3000;
 
@@ -80,7 +82,7 @@ public sealed class ReviewPullRequestsHandler(
         var unseen = comments.Where(c => !job.Review.SeenCommentIds.Contains(c.CommentId)).ToList();
         var fresh = unseen.Where(c => c.IsOpen).ToList();
         job.MarkCommentsSeen(unseen.Where(c => !c.IsOpen).Select(c => c.CommentId).ToList());
-        var (build, conflict) = await SignalsAsync(job, repository, prId, ct).ConfigureAwait(false);
+        var (build, conflict, pr, newest) = await SignalsAsync(job, repository, prId, ct).ConfigureAwait(false);
 
         if (fresh.Count > 0 || build is not null || conflict is not null)
         {
@@ -89,8 +91,15 @@ public sealed class ReviewPullRequestsHandler(
             {
                 job.MarkCommentsSeen(fresh.Select(c => c.CommentId).ToList());
                 job.MarkSignalsHandled(build?.Build.Id, conflict?.SourceCommit);
+                var published = job.Review.DraftSince is not null;
+                if (published)
+                {
+                    await PublishAsync(job, repository, prId, ct).ConfigureAwait(false);
+                }
+
                 await outbox.TryEnqueueAsync(job.Id, new OutboundMessage(MessageKind.Info, string.Create(CultureInfo.InvariantCulture,
-                    $"⚠️ **{what}**, but the job already ran {job.FixRounds} fix rounds. Please take over, or `!retry`.")), ct).ConfigureAwait(false);
+                    $"⚠️ **{what}**, but the job already ran {job.FixRounds} fix rounds. Please take over, or `!retry`.")
+                    + (published ? " The draft PR is now open to the reviewers." : string.Empty)), ct).ConfigureAwait(false);
                 return (await jobs.SaveAsync(job, ct).ConfigureAwait(false)).IsSuccess;
             }
 
@@ -126,7 +135,20 @@ public sealed class ReviewPullRequestsHandler(
             return (await jobs.SaveAsync(job, ct).ConfigureAwait(false)).IsSuccess;
         }
 
-        if (!comments.Any(c => c.IsOpen) && !job.Review.ReadyAnnounced)
+        if (job.Review.DraftSince is { } since && Green(pr, newest, since) is { } green)
+        {
+            if (pr is { IsDraft: true })
+            {
+                await PublishAsync(job, repository, prId, ct).ConfigureAwait(false);
+                await outbox.TryEnqueueAsync(job.Id, new OutboundMessage(MessageKind.Info, green), ct).ConfigureAwait(false);
+            }
+            else
+            {
+                job.MarkPublished();   // a person published it already
+            }
+        }
+
+        if (job.Review.DraftSince is null && !comments.Any(c => c.IsOpen) && !job.Review.ReadyAnnounced)
         {
             job.AnnounceReady();
         }
@@ -134,20 +156,45 @@ public sealed class ReviewPullRequestsHandler(
         return (await jobs.SaveAsync(job, ct).ConfigureAwait(false)).IsSuccess;
     }
 
-    /// <summary>The PR build run that failed since the last one handled, and the PR when it has conflicts at a head not handled yet.</summary>
-    private async Task<(BuildDetail? Build, PullRequestDetails? Conflict)> SignalsAsync(Job job, Domain.Repositories.Repository repository, int prId, CancellationToken ct)
+    /// <summary>
+    /// The PR build run that failed since the last one handled, the PR when it has conflicts at a head not handled yet, the PR,
+    /// and its newest build run.
+    /// </summary>
+    private async Task<(BuildDetail? Build, PullRequestDetails? Conflict, PullRequestDetails? Pr, BuildHit? Newest)> SignalsAsync(
+        Job job, Domain.Repositories.Repository repository, int prId, CancellationToken ct)
     {
         BuildDetail? build = null;
-        if (search is not null
-            && await search.ListBuildsAsync(null, $"refs/pull/{prId}/merge", null, 1, ct).ConfigureAwait(false) is [{ Result: "failed" } newest, ..]
-            && newest.Id != job.Review.LastBuildId)
+        var newest = search is null ? null : await search.ListBuildsAsync(null, $"refs/pull/{prId}/merge", null, 1, ct).ConfigureAwait(false) is [var first, ..] ? first : null;
+        if (newest is { Result: "failed" } failed && failed.Id != job.Review.LastBuildId)
         {
-            build = await search.GetBuildAsync(newest.Id, ct).ConfigureAwait(false) ?? new BuildDetail(newest, []);
+            build = await search!.GetBuildAsync(failed.Id, ct).ConfigureAwait(false) ?? new BuildDetail(failed, []);
         }
 
         var pr = await pullRequests.GetAsync(repository, prId, ct).ConfigureAwait(false);
         var conflict = pr is not null && string.Equals(pr.MergeStatus, "conflicts", StringComparison.OrdinalIgnoreCase) && pr.SourceCommit != job.Review.ConflictCommit ? pr : null;
-        return (build, conflict);
+        return (build, conflict, pr, newest);
+    }
+
+    /// <summary>
+    /// Why agentd's draft can go to the reviewers now: its newest PR build passed, or none ran in <see cref="JobOptions.GreenTimeout"/>;
+    /// also when a person published it. Null: keep waiting (no build yet, one running, or the last one failed).
+    /// </summary>
+    private string? Green(PullRequestDetails? pr, BuildHit? newest, DateTimeOffset since) => (pr, newest) switch
+    {
+        (null, _) => null,
+        ({ IsDraft: false }, _) => string.Empty,
+        (_, { Result: "succeeded" or "partiallySucceeded" } passed) => string.Create(CultureInfo.InvariantCulture,
+            $"✅ **The PR build passed** ({passed.Pipeline}, run {passed.Id}): the PR is ready for review. Its reviewers are told now."),
+        (_, null) when (clock?.UtcNow ?? DateTimeOffset.UtcNow) - since >= options.Value.GreenTimeout => string.Create(CultureInfo.InvariantCulture,
+            $"⚠️ **No PR build ran** in {options.Value.GreenTimeout.TotalMinutes:0} minutes: the PR goes to the reviewers without one."),
+        _ => null,
+    };
+
+    /// <summary>Sends agentd's draft to the reviewers (an Azure DevOps error leaves it waiting: the next pass tries again).</summary>
+    private async Task PublishAsync(Job job, Domain.Repositories.Repository repository, int prId, CancellationToken ct)
+    {
+        await pullRequests.PublishDraftAsync(repository, prId, ct).ConfigureAwait(false);
+        job.MarkPublished();
     }
 
     /// <summary>"2 new review comment(s), the PR build failed, merge conflicts".</summary>

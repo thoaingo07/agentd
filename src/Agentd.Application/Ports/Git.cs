@@ -226,7 +226,11 @@ public interface IPullRequestService
 {
     Task<PullRequestRef?> FindOpenAsync(Repository repository, BranchName source, CancellationToken cancellationToken);
 
-    Task<PullRequestRef> CreateAsync(Repository repository, BranchName source, string target, string title, string description, WorkItemId workItem, CancellationToken cancellationToken);
+    /// <summary>Opens a PR; a <paramref name="draft"/> isn't sent to its reviewers until <see cref="PublishDraftAsync"/>.</summary>
+    Task<PullRequestRef> CreateAsync(Repository repository, BranchName source, string target, string title, string description, WorkItemId workItem, bool draft, CancellationToken cancellationToken);
+
+    /// <summary>Marks a draft PR ready for review, which tells its reviewers.</summary>
+    Task PublishDraftAsync(Repository repository, int pullRequestId, CancellationToken cancellationToken);
 
     Task<PullRequestStatus> GetStatusAsync(Repository repository, int pullRequestId, CancellationToken cancellationToken);
 

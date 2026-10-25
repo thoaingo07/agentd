@@ -88,7 +88,10 @@ public sealed class PublishPullRequestHandler(
             await worktrees.PushAsync(worktree, branch, cancellationToken).ConfigureAwait(false);
             await outbox.TryEnqueueAsync(job.Id, MessageCatalog.Pushed(branch.Value), cancellationToken).ConfigureAwait(false);
 
-            var pr = await pullRequests.FindOpenAsync(repository, branch, cancellationToken).ConfigureAwait(false)
+            // Green before ready: a new PR starts as a draft; the review loop sends it to the reviewers once its build passes.
+            var draft = options.Value.GreenBeforeReady && options.Value.ReviewLoop;
+            var existing = await pullRequests.FindOpenAsync(repository, branch, cancellationToken).ConfigureAwait(false);
+            var pr = existing
                 ?? await pullRequests.CreateAsync(
                     repository,
                     branch,
@@ -96,6 +99,7 @@ public sealed class PublishPullRequestHandler(
                     Title(job, command.Draft ?? job.Draft),
                     Description(job, command.Draft ?? job.Draft),
                     job.WorkItemId,
+                    draft,
                     cancellationToken).ConfigureAwait(false);
 
             var firstPublish = job.PullRequest is null;
@@ -106,6 +110,11 @@ public sealed class PublishPullRequestHandler(
                 return completed.Error;
             }
 
+            if (draft && existing is null)
+            {
+                job.AwaitGreen();
+            }
+
             var saved = await jobs.SaveAsync(job, cancellationToken).ConfigureAwait(false);
             if (!saved.IsSuccess)
             {
@@ -113,6 +122,11 @@ public sealed class PublishPullRequestHandler(
             }
 
             await CommentOnceAsync(job, pr, cancellationToken).ConfigureAwait(false);
+            if (draft && existing is null)
+            {
+                await outbox.TryEnqueueAsync(job.Id, new OutboundMessage(MessageKind.Info,
+                    $"📝 **Draft PR** {pr.Url}: it goes to the reviewers once its PR build passes."), cancellationToken).ConfigureAwait(false);
+            }
             foreach (var thread in roundThreads)
             {
                 try

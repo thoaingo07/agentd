@@ -240,6 +240,12 @@ public sealed class Job : AggregateRoot<JobId>
     public void MarkSignalsHandled(int? buildId, string? conflictCommit) =>
         Review = Review with { LastBuildId = buildId ?? Review.LastBuildId, ConflictCommit = conflictCommit ?? Review.ConflictCommit };
 
+    /// <summary>agentd opened the PR as a draft: it goes to the reviewers once its PR build passes (green before ready).</summary>
+    public void AwaitGreen() => Review = Review with { DraftSince = Now };
+
+    /// <summary>The draft went to the reviewers (its build passed, or a person published it).</summary>
+    public void MarkPublished() => Review = Review with { DraftSince = null };
+
     /// <summary>Records comments that need no fix round (e.g. already resolved when first seen).</summary>
     public void MarkCommentsSeen(IReadOnlyList<int> commentIds)
     {
@@ -722,10 +728,11 @@ public enum HandoffStatus
 
 /// <summary>
 /// PR review tracking: comment ids already handled, whether "ready to complete" was posted for the current round, the
-/// threads the round addresses, the failed PR build run already handled, and the PR head whose merge conflicts were.
+/// threads the round addresses, the failed PR build run already handled, the PR head whose merge conflicts were, and since
+/// when agentd's draft PR waits for a passing build before it goes to the reviewers (green before ready).
 /// </summary>
 public sealed record ReviewState(IReadOnlyList<int> SeenCommentIds, bool ReadyAnnounced, IReadOnlyList<int>? RoundThreads = null, int? LastBuildId = null,
-    string? ConflictCommit = null)
+    string? ConflictCommit = null, DateTimeOffset? DraftSince = null)
 {
     public static ReviewState Empty { get; } = new([], false);
 }
