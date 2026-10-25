@@ -62,8 +62,9 @@ public sealed record Recheck(
     [property: JsonPropertyName("new")] IReadOnlyList<ReviewFinding>? New);
 
 /// <summary>
-/// One finding: where (<paramref name="File"/> relative to the repo root, optional line on the PR's side), what breaks
-/// or slows down, and how to fix it. Once posted, <paramref name="Thread"/> is its PR thread and <paramref name="Status"/>
+/// One finding: its <paramref name="Area"/>, <paramref name="Severity"/> and <paramref name="Confidence"/> (<see cref="ReviewRubric"/>),
+/// where (<paramref name="File"/> relative to the repo root, optional line on the PR's side), what's wrong and how to fix it, and
+/// the repository <paramref name="Rule"/> it breaks, if any. Once posted, <paramref name="Thread"/> is its PR thread and <paramref name="Status"/>
 /// is <see cref="ReviewFindings.Open"/>, <see cref="ReviewFindings.Fixed"/> or <see cref="ReviewFindings.Closed"/>.
 /// </summary>
 public sealed record ReviewFinding(
@@ -74,7 +75,10 @@ public sealed record ReviewFinding(
     [property: JsonPropertyName("detail")] string? Detail,
     [property: JsonPropertyName("suggestion")] string? Suggestion,
     [property: JsonPropertyName("thread")] int? Thread = null,
-    [property: JsonPropertyName("status")] string? Status = null);
+    [property: JsonPropertyName("status")] string? Status = null,
+    [property: JsonPropertyName("area")] string? Area = null,
+    [property: JsonPropertyName("confidence")] string? Confidence = null,
+    [property: JsonPropertyName("rule")] string? Rule = null);
 
 /// <summary>Reviews and their conversation (PostgreSQL routines).</summary>
 public interface IReviewStore
@@ -112,10 +116,22 @@ public static partial class ReviewFindings
 {
     public const int MaxFindings = 15;
 
-    /// <summary>Only what matters: <c>breaks</c> (a bug, crash, data loss, security hole, breaking change) or <c>performance</c>.</summary>
+    /// <summary>Must be fixed before merging: it breaks the app, is a security hole, loses data or breaks a stated rule.</summary>
+    public const string Blocker = "blocker";
+
+    /// <summary>A real problem that doesn't break the app today.</summary>
+    public const string Major = "major";
+
+    /// <summary>A small fix the author would still want.</summary>
+    public const string Minor = "minor";
+
+    public static readonly string[] Severities = [Blocker, Major, Minor];
+
+    /// <summary>Older reviews' severities (before the rubric's areas): breaks reads as a blocker, performance as major.</summary>
     public const string Breaks = "breaks";
     public const string Performance = "performance";
-    public static readonly string[] Severities = [Breaks, Performance];
+
+    public const int MaxRule = 300;
 
     public const string Open = "open";
     public const string Fixed = "fixed";
@@ -153,14 +169,32 @@ public static partial class ReviewFindings
         ArgumentNullException.ThrowIfNull(findings);
         return findings.Count > MaxFindings ? $"more than {MaxFindings} findings (keep the important ones)"
             : findings.FirstOrDefault(f => string.IsNullOrWhiteSpace(f.Title)) is not null ? "every finding needs a title"
-            : findings.FirstOrDefault(f => !Severities.Contains(f.Severity?.ToLowerInvariant())) is { } bad ? $"\"{bad.Title}\" has severity \"{bad.Severity}\" (use {string.Join(", ", Severities)})"
+            : findings.FirstOrDefault(f => !Severities.Contains(f.Severity?.ToLowerInvariant()) && f.Severity?.ToLowerInvariant() is not (Breaks or Performance)) is { } bad ? $"\"{bad.Title}\" has severity \"{bad.Severity}\" (use {string.Join(", ", Severities)})"
+            : findings.FirstOrDefault(f => f.Area is { } a && !ReviewRubric.Areas.Contains(a.ToLowerInvariant())) is { } area ? $"\"{area.Title}\" has area \"{area.Area}\" (use {string.Join(", ", ReviewRubric.Areas)})"
+            : findings.FirstOrDefault(f => f.Confidence is { } c && !ReviewRubric.Confidences.Contains(c.ToLowerInvariant())) is { } sure ? $"\"{sure.Title}\" has confidence \"{sure.Confidence}\" (use {string.Join(", ", ReviewRubric.Confidences)})"
+            : findings.FirstOrDefault(f => f.Rule is { Length: > MaxRule }) is { } rule ? $"\"{rule.Title}\": keep rule under {MaxRule} characters"
             : findings.FirstOrDefault(f => f.File is { } path && !IsRelativePath(path)) is { } outside ? $"\"{outside.Title}\": the file must be a path inside the repository"
             : findings.FirstOrDefault(f => f.Line is < 1) is { } line ? $"\"{line.Title}\": the line must be 1 or more"
             : null;
     }
 
+    /// <summary>Lower-case values, and the rubric's defaults: an older severity becomes blocker or major, a missing area correctness.</summary>
     public static IReadOnlyList<ReviewFinding> Normalize(IReadOnlyList<ReviewFinding> findings) =>
-        [.. findings.Select(f => f with { Severity = f.Severity.ToLowerInvariant(), File = f.File?.TrimStart('/') })];
+        [.. findings.Select(f =>
+        {
+            var severity = f.Severity.ToLowerInvariant();
+            return f with
+            {
+                Severity = severity switch { Breaks => Blocker, Performance => Major, _ => severity },
+                Area = f.Area?.ToLowerInvariant() ?? (severity == Performance ? ReviewRubric.Performance : ReviewRubric.Correctness),
+                Confidence = f.Confidence?.ToLowerInvariant() ?? ReviewRubric.Medium,
+                Rule = string.IsNullOrWhiteSpace(f.Rule) ? null : f.Rule.Trim(),
+                File = f.File?.TrimStart('/'),
+            };
+        })];
+
+    /// <summary>A blocker (or an older review's breaks): it must be fixed before merging.</summary>
+    public static bool IsBlocker(string? severity) => severity is Blocker or Breaks;
 
     /// <summary>The <c>review-recheck</c> block of a re-check turn: the statuses of <paramref name="posted"/> findings, and new ones.</summary>
     public static (string Text, Recheck? Recheck, string? Problem) ExtractRecheck(string reply, int posted)
@@ -198,7 +232,7 @@ public static partial class ReviewFindings
         var lines = new List<string> { $"🔍 **Review:** {result.Summary.Trim()}" };
         if (result.Findings.Count == 0)
         {
-            lines.Add("Nothing that breaks the app or slows it down.");
+            lines.Add("Nothing to report.");
             return string.Join('\n', lines);
         }
 
@@ -206,7 +240,7 @@ public static partial class ReviewFindings
         for (var i = 0; i < result.Findings.Count; i++)
         {
             var f = result.Findings[i];
-            lines.Add($"**{i + 1}.** {Mark(f)} **{f.Title.Trim()}**{Where(f, " · ")}");
+            lines.Add($"**{i + 1}.** {Mark(f)} **{f.Title.Trim()}**{Tag(f)}{Where(f, " · ")}");
             lines.AddRange(Body(f).Select(l => $"   {l}"));
         }
 
@@ -219,7 +253,7 @@ public static partial class ReviewFindings
     public static string ThreadText(ReviewFinding finding)
     {
         ArgumentNullException.ThrowIfNull(finding);
-        return string.Join('\n', [$"{Icon(finding.Severity)} **{finding.Title.Trim()}**", .. Body(finding)]);
+        return string.Join('\n', [$"{Icon(finding.Severity)} **{finding.Title.Trim()}**{Tag(finding)}", .. Body(finding)]);
     }
 
     /// <summary>
@@ -264,14 +298,19 @@ public static partial class ReviewFindings
         return result.Findings.All(f => (f.Status ?? Open) != Open);
     }
 
-    public const string Legend = "🔴 can break the app · 🟠 performance · ✅ fixed · ⚪ closed";
+    public const string Legend = "🔴 blocker · 🟠 major · 🟡 minor · ✅ fixed · ⚪ closed";
 
-    /// <summary>The severity's icon (older reviews' blocker/major/minor/nit included).</summary>
+    /// <summary>The severity's icon (older reviews' breaks, performance and nit included).</summary>
     public static string Icon(string severity) => severity switch
     {
-        Performance or "minor" or "nit" => "🟠",
+        Major or Performance => "🟠",
+        Minor or "nit" => "🟡",
         _ => "🔴",
     };
+
+    /// <summary>The area, and the confidence when it isn't high: <c> · security</c>, <c> · tests · medium confidence</c>.</summary>
+    private static string Tag(ReviewFinding f) =>
+        (f.Area is { Length: > 0 } a ? $" · {a}" : string.Empty) + (f.Confidence is ReviewRubric.Medium or ReviewRubric.Low ? $" · {f.Confidence} confidence" : string.Empty);
 
     /// <summary>The status icon once there is one, otherwise the severity's.</summary>
     public static string Mark(ReviewFinding finding)
@@ -295,6 +334,11 @@ public static partial class ReviewFindings
         if (!string.IsNullOrWhiteSpace(f.Suggestion))
         {
             yield return $"**Fix:** {f.Suggestion.ReplaceLineEndings(" ").Trim()}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(f.Rule))
+        {
+            yield return $"**Rule:** {f.Rule.ReplaceLineEndings(" ").Trim()}";
         }
     }
 

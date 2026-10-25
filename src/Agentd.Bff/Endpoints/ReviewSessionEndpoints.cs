@@ -133,7 +133,8 @@ public static class ReviewSessionEndpoints
 }
 
 /// <summary>A finding and the person's decision about it.</summary>
-public sealed record ReviewFindingVm(int Number, string Severity, string? File, int? Line, string Title, string? Detail, string? Suggestion, string Decision, string? Edited);
+public sealed record ReviewFindingVm(int Number, string Severity, string? File, int? Line, string Title, string? Detail, string? Suggestion, string Decision, string? Edited,
+    string? Area, string? Confidence, string? Rule);
 
 /// <summary>A review session: what it looks at (pinned commits), its state, the reviewer's summary and findings.</summary>
 public sealed record ReviewSessionVm(
@@ -145,7 +146,7 @@ public sealed record ReviewSessionVm(
     {
         ArgumentNullException.ThrowIfNull(s);
         return new(s.Id, s.Repository, s.Target, s.PullRequestId, s.HeadRef, s.BaseRef, s.BaseCommit, s.HeadCommit, s.Status, s.Error, s.Model, s.Effort,
-            s.Summary, [.. s.Findings.Select((f, i) => new ReviewFindingVm(i + 1, f.Severity, f.File, f.Line, f.Title, f.Detail, f.Suggestion, f.Decision, f.Edited))],
+            s.Summary, [.. s.Findings.Select((f, i) => new ReviewFindingVm(i + 1, f.Severity, f.File, f.Line, f.Title, f.Detail, f.Suggestion, f.Decision, f.Edited, f.Area, f.Confidence, f.Rule))],
             s.CreatedBy, s.SentTo, s.CreatedAt, s.ChatLink, s.PullRequestReviewId is not null, s.Guide);
     }
 }
@@ -176,11 +177,11 @@ public sealed record ReviewAskVm(long Id, string? File, int? Line, int? EndLine,
 public sealed record PostedVm(int PullRequestId, string? Head, bool Done, IReadOnlyList<PostedFindingVm> Findings, IReadOnlyList<SessionRecheck> Rechecks)
 {
     public static PostedVm? From(ReviewSessionPost? p) => p is null ? null : new(p.PullRequestId, p.Head, p.Done,
-        [.. p.Posted.Findings.Select(f => new PostedFindingVm(f.Severity, f.Title, f.File, f.Line, f.Status ?? ReviewFindings.Open))], p.Rechecks);
+        [.. p.Posted.Findings.Select(f => new PostedFindingVm(f.Severity, f.Title, f.File, f.Line, f.Status ?? ReviewFindings.Open, f.Area))], p.Rechecks);
 }
 
 /// <summary>A posted finding and its status on the PR.</summary>
-public sealed record PostedFindingVm(string Severity, string Title, string? File, int? Line, string Status);
+public sealed record PostedFindingVm(string Severity, string Title, string? File, int? Line, string Status, string? Area);
 
 /// <summary>A session with its comments and questions, as the review page shows it; <c>onPullRequest</c> once it was sent to a PR with findings.</summary>
 public sealed record ReviewSessionDetailVm(ReviewSessionVm Session, IReadOnlyList<ReviewCommentVm> Comments, IReadOnlyList<ReviewAskVm> Asks, PostedVm? OnPullRequest = null)

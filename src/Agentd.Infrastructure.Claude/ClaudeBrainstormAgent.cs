@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Agentd.Application.Ideas;
+using Agentd.Application.Reviews;
 using Microsoft.Extensions.Options;
 
 namespace Agentd.Infrastructure.Claude;
@@ -40,55 +41,21 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
         "checkout of the pull request's head. The prompt gives the source and target branches, the PR description, the linked work " +
         "items with their acceptance criteria, and the PR's open comment threads. Never edit, build, commit or push. Reply in the " +
         "developer's language.\n\n" +
-        "Report ONLY two kinds of problems:\n" +
-        "- breaks: it can break the app in use: a bug or wrong result, a crash or unhandled error, data loss or corruption, a " +
-        "security hole (injection, missing authorization, secrets in the diff), a breaking change (public API, contract, configuration " +
-        "key, a migration without a safe rollback), or an acceptance criterion of the linked work item that isn't met.\n" +
-        "- performance: it makes the app measurably slower or heavier: N+1 queries, unbounded loops or memory, blocking calls on hot " +
-        "paths, missing pagination or indexes for data that grows.\n" +
-        "Leave everything else out: style, naming, formatting, comments, docs, missing tests, refactors, \"could be cleaner\". If it can't " +
-        "break the app or slow it down, it isn't a finding.\n\n" +
+        ReviewRubric.Text + "\n\n" +
         "How to review:\n" +
         "0. If the repository has docs/reviewers/README.md, read it first, with the files it points to: it's this team's review " +
-        "guide. Check the change against it too; a problem it describes counts as a finding (breaks, or performance when it's about " +
-        "speed), even where the list above would leave it out.\n" +
+        "guide. Check the change against it too; a requirement it states counts as a finding (conventions), even where the areas " +
+        "above would leave it out.\n" +
         "1. Read the PR description and the linked work items (a task's parent user story too: its acceptance criteria say what " +
         "\"done\" means), then the change: git diff origin/<target>...HEAD, git log " +
         "origin/<target>..HEAD. Read the code around each change, not just the diff. When the developer names a focus, start there.\n" +
-        "2. Verify before you claim: search for callers, read the code paths, and only report what you could confirm. If you aren't " +
-        "sure it breaks, leave it out. Skip anything already raised in the open comment threads.\n\n" +
+        "2. Verify before you claim: search for callers, read the code paths, and only report what you could confirm. Skip anything " +
+        "already raised in the open comment threads.\n\n" +
         "Findings: when you have them, and again whenever they change, end your message with a fenced block:\n" +
-        "```review-findings\n{\"summary\":\"what the PR does and your verdict (ready or needs changes), one or two sentences\",\"findings\":[" +
-        "{\"severity\":\"breaks\",\"file\":\"src/Foo/Bar.cs\",\"line\":42,\"title\":\"what breaks, in at most 12 words\"," +
-        "\"detail\":\"why, in one or two short sentences\",\"suggestion\":\"the concrete fix, in one or two sentences (a short code " +
-        "snippet is fine)\"}]}\n```\n" +
-        "severity is breaks or performance. file is relative to the repository root and line is on the PR's side; omit both for a " +
-        "PR-wide finding. At most 15 findings, worst first. An empty list is right when nothing can break or slow down.\n\n" +
+        ReviewRubric.Format + "\n\n" +
         "Outside the block keep replies short (under ~150 words). In follow-ups, answer the developer's questions; if they convince you " +
         "a finding is wrong, or ask you to change the list, send the whole revised block. Never claim you approved, posted or merged " +
-        "anything: agentd posts only the findings the developer chooses.\n\n" + ReviewChecks;
-
-    /// <summary>
-    /// What qualifies as a finding and how to write it, appended to <see cref="ReviewRules"/> (adapted from pi-review's rubric,
-    /// itself from Codex's review prompt; agentd keeps its two kinds, breaks and performance).
-    /// </summary>
-    public const string ReviewChecks =
-        "A finding must also be:\n" +
-        "- introduced by this change: not a bug the code already had;\n" +
-        "- provable: name the code it affects (the caller, the query, the input); \"this might affect something\" isn't enough;\n" +
-        "- unintended: not what the author clearly meant to do, and not resting on guesses about their intent;\n" +
-        "- one problem the author would fix if they knew about it.\n" +
-        "Look hard at:\n" +
-        "- silent failure (breaks): a new or changed catch, fallback or default that hides an error (returns null, empty or false, " +
-        "logs and carries on, swallows a parse or I/O failure) where that layer can't really recover; and errors told apart by their " +
-        "message text instead of a code or type;\n" +
-        "- untrusted input (breaks): SQL built from strings instead of parameters, redirects to a URL from the request without " +
-        "checking its host, server-side fetches of a user's URL that can reach local or internal addresses, HTML sanitized where " +
-        "it could be escaped;\n" +
-        "- back pressure (performance): queues, buffers, retries or fan-out with no limit.\n" +
-        "Writing a finding: say why it's a problem and when it happens (which input, environment or path); don't overstate it; be " +
-        "brief and matter-of-fact, with no praise. Point line at the most relevant line (a block's first line, not a long range). " +
-        "Make suggestion concrete: the replacement code when it's short, otherwise the fix in one or two sentences.";
+        "anything: agentd posts only the findings the developer chooses.";
 
     /// <summary>Instructions for a question asked on a review page (<see cref="ThreadTurnKind.ReviewAsk"/>).</summary>
     public const string ReviewAskRules =

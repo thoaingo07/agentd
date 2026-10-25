@@ -10,8 +10,8 @@ public sealed class ReviewFindingsTests
 
         ```review-findings
         {"summary":"Adds a health endpoint. Mostly fine, one real bug.","findings":[
-          {"severity":"Breaks","file":"/src/Api/Health.cs","line":42,"title":"Readiness never fails","detail":"The DB check swallows exceptions.","suggestion":"Return Unhealthy on failure."},
-          {"severity":"performance","title":"Health checks run on every request"}]}
+          {"area":"Reliability","severity":"Blocker","confidence":"high","file":"/src/Api/Health.cs","line":42,"title":"Readiness never fails","detail":"The DB check swallows exceptions.","suggestion":"Return Unhealthy on failure.","rule":" AGENTS.md: health checks must report failures "},
+          {"area":"performance","severity":"major","title":"Health checks run on every request"}]}
         ```
         """;
 
@@ -23,13 +23,17 @@ public sealed class ReviewFindingsTests
         Assert.IsNull(problem);
         Assert.AreEqual("Two problems, one of them serious.", text);
         Assert.HasCount(2, result!.Findings);
-        Assert.AreEqual(("breaks", "src/Api/Health.cs", (int?)42), (result.Findings[0].Severity, result.Findings[0].File, result.Findings[0].Line), "lower-cased severity, repo-relative path");
+        Assert.AreEqual(("blocker", "reliability", "high", "src/Api/Health.cs", (int?)42), (result.Findings[0].Severity, result.Findings[0].Area, result.Findings[0].Confidence, result.Findings[0].File, result.Findings[0].Line), "lower-cased, repo-relative path");
+        Assert.AreEqual("AGENTS.md: health checks must report failures", result.Findings[0].Rule);
+        Assert.AreEqual(("medium", (string?)null), (result.Findings[1].Confidence, result.Findings[1].Rule), "medium unless the reviewer says it confirmed it");
         Assert.IsNull(result.Findings[1].File, "a PR-wide finding");
     }
 
     [TestMethod]
     [DataRow("""{"summary":"","findings":[]}""", "summary")]
-    [DataRow("""{"summary":"s","findings":[{"severity":"major","title":"t"}]}""", "severity")]
+    [DataRow("""{"summary":"s","findings":[{"severity":"critical","title":"t"}]}""", "use blocker, major, minor")]
+    [DataRow("""{"summary":"s","findings":[{"severity":"major","area":"style","title":"t"}]}""", "use correctness, security, performance, reliability, tests, conventions")]
+    [DataRow("""{"summary":"s","findings":[{"severity":"major","confidence":"certain","title":"t"}]}""", "use high, medium, low")]
     [DataRow("""{"summary":"s","findings":[{"severity":"breaks","title":""}]}""", "title")]
     [DataRow("""{"summary":"s","findings":[{"severity":"breaks","title":"t","file":"../etc/passwd"}]}""", "inside the repository")]
     [DataRow("""{"summary":"s","findings":[{"severity":"breaks","title":"t","file":"C:/x.cs"}]}""", "inside the repository")]
@@ -55,12 +59,13 @@ public sealed class ReviewFindingsTests
         var text = ReviewFindings.Render(ReviewFindings.Extract(Valid).Result!);
 
         StringAssert.StartsWith(text, "🔍 **Review:** Adds a health endpoint.");
-        StringAssert.Contains(text, "**1.** 🔴 **Readiness never fails** · `src/Api/Health.cs:42`");
+        StringAssert.Contains(text, "**1.** 🔴 **Readiness never fails** · reliability · `src/Api/Health.cs:42`");
         StringAssert.Contains(text, "   The DB check swallows exceptions.");
         StringAssert.Contains(text, "   **Fix:** Return Unhealthy on failure.");
-        StringAssert.Contains(text, "**2.** 🟠 **Health checks run on every request**");
+        StringAssert.Contains(text, "   **Rule:** AGENTS.md: health checks must report failures");
+        StringAssert.Contains(text, "**2.** 🟠 **Health checks run on every request** · performance · medium confidence");
         StringAssert.Contains(text, ReviewFindings.Legend);
-        StringAssert.Contains(ReviewFindings.Render(new ReviewResult("Looks good.", [])), "Nothing that breaks the app");
+        StringAssert.Contains(ReviewFindings.Render(new ReviewResult("Looks good.", [])), "Nothing to report.");
     }
 
     [TestMethod]
@@ -68,7 +73,8 @@ public sealed class ReviewFindingsTests
     {
         var finding = ReviewFindings.Extract(Valid).Result!.Findings[0];
 
-        Assert.AreEqual("🔴 **Readiness never fails**\nThe DB check swallows exceptions.\n**Fix:** Return Unhealthy on failure.", ReviewFindings.ThreadText(finding));
+        Assert.AreEqual("🔴 **Readiness never fails** · reliability\nThe DB check swallows exceptions.\n**Fix:** Return Unhealthy on failure.\n**Rule:** AGENTS.md: health checks must report failures",
+            ReviewFindings.ThreadText(finding));
     }
 
     [TestMethod]
@@ -87,9 +93,21 @@ public sealed class ReviewFindingsTests
     }
 
     [TestMethod]
-    public void Older_reviews_still_get_an_icon()
+    public void Each_severity_has_an_icon_and_older_reviews_still_read()
     {
-        Assert.AreEqual(("🔴", "🔴", "🟠", "🟠"), (ReviewFindings.Icon("blocker"), ReviewFindings.Icon("major"), ReviewFindings.Icon("minor"), ReviewFindings.Icon("nit")));
+        Assert.AreEqual(("🔴", "🟠", "🟡", "🔴", "🟠", "🟡"),
+            (ReviewFindings.Icon("blocker"), ReviewFindings.Icon("major"), ReviewFindings.Icon("minor"), ReviewFindings.Icon("breaks"), ReviewFindings.Icon("performance"), ReviewFindings.Icon("nit")));
+        Assert.IsTrue(ReviewFindings.IsBlocker("breaks") && ReviewFindings.IsBlocker("blocker") && !ReviewFindings.IsBlocker("major"));
+    }
+
+    [TestMethod]
+    public void An_older_severity_is_read_as_the_rubric_s()
+    {
+        var (_, result, problem) = ReviewFindings.Extract("x\n```review-findings\n{\"summary\":\"s\",\"findings\":[{\"severity\":\"breaks\",\"title\":\"a\"},{\"severity\":\"performance\",\"title\":\"b\"}]}\n```");
+
+        Assert.IsNull(problem);
+        Assert.AreEqual(("blocker", "correctness"), (result!.Findings[0].Severity, result.Findings[0].Area));
+        Assert.AreEqual(("major", "performance"), (result.Findings[1].Severity, result.Findings[1].Area));
     }
 
     [TestMethod]

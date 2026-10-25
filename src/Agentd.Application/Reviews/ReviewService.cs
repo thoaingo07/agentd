@@ -123,7 +123,8 @@ public sealed partial class ReviewService(
             + (string.IsNullOrWhiteSpace(details.Description) ? string.Empty : $"\n\nPR description:\n{Clip(details.Description, 3000)}")
             + await WorkItemContextAsync(details, ct).ConfigureAwait(false)
             + await OpenThreadsContextAsync(repo, details.Id, ct).ConfigureAwait(false)
-            + RepositoryConventions.ForReview(await new RepositoryConventions(worktrees).ReadAsync(repo, details.TargetBranch, ct).ConfigureAwait(false));
+            + RepositoryConventions.ForReview(await new RepositoryConventions(worktrees).ReadAsync(repo, details.TargetBranch, ct).ConfigureAwait(false))
+            + await ReviewRubric.ForReviewAsync(worktrees, repo, details.TargetBranch, ct).ConfigureAwait(false);
 
     /// <summary>
     /// Starts again the reviews a restart interrupted before their findings (still Reviewing, nothing running here),

@@ -13,6 +13,7 @@ import ReviewFileTree, { type FileMarks } from '../../shared/review/ReviewFileTr
 import PaneResizer from '../../shared/components/PaneResizer.vue'
 import { usePaneWidth } from '../../shared/utils/paneWidth'
 import { keptAs, suggestionComment } from '../../shared/review/suggestions'
+import { isBlocker, severityIcon } from '../../shared/review/severity'
 import { useReviewsStore } from '../stores/reviews'
 import PromptsLink from '../components/prompts/PromptsLink.vue'
 
@@ -29,8 +30,8 @@ const sending = ref(false)
 const s = computed(() => reviews.current?.session ?? null)
 const readonly = computed(() => s.value?.status === 'Sent' || s.value?.status === 'Closed')
 const counts = computed(() => ({
-  breaks: s.value?.findings.filter((f) => f.severity === 'breaks').length ?? 0,
-  performance: s.value?.findings.filter((f) => f.severity !== 'breaks').length ?? 0,
+  breaks: s.value?.findings.filter((f) => isBlocker(f.severity)).length ?? 0,
+  performance: s.value?.findings.filter((f) => !isBlocker(f.severity)).length ?? 0,
 }))
 const forFile = (path: string) => ({
   findings: s.value?.findings.filter((f) => f.file === path) ?? [],
@@ -70,7 +71,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onFindingKey))
 /** The file tree (All files): what each file has, the files you ticked as viewed (kept in this browser), and the file in view. */
 const marks = (path: string): FileMarks => {
   const { findings, comments } = forFile(path)
-  return { severity: findings.some((f) => f.severity === 'breaks') ? 'breaks' : findings.length ? 'performance' : null, findings: findings.length, comments: comments.length }
+  return { severity: findings.some((f) => isBlocker(f.severity)) ? 'breaks' : findings.length ? 'performance' : null, findings: findings.length, comments: comments.length }
 }
 const viewedKey = computed(() => `agentd.viewed.${props.id}`)
 const viewed = ref(new Set<string>())
@@ -586,7 +587,7 @@ const where = (a: { file?: string | null; line?: number | null; endLine?: number
                   :href="`#file-${f.file}`"
                   class="hover:underline"
                   :class="f.decision === 'dropped' ? 'line-through opacity-60' : ''"
-                >{{ f.severity === 'breaks' ? '🔴' : '🟠' }} {{ f.number }} {{ f.title }}</a>
+                >{{ severityIcon(f.severity) }} {{ f.number }} {{ f.title }}</a>
               </li>
             </ul>
           </section>
@@ -605,7 +606,7 @@ const where = (a: { file?: string | null; line?: number | null; endLine?: number
               v-for="f in toPost"
               :key="`f${f.number}`"
             >
-              {{ f.severity === 'breaks' ? '🔴' : '🟠' }} <span class="font-mono text-xs">{{ where(f) }}</span> {{ f.decision === 'edited' ? f.edited : f.title }}
+              {{ severityIcon(f.severity) }} <span class="font-mono text-xs">{{ where(f) }}</span> {{ f.decision === 'edited' ? f.edited : f.title }}
             </p>
             <div
               v-for="c in reviews.current?.comments ?? []"

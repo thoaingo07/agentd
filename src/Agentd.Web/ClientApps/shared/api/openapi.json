@@ -7604,7 +7604,8 @@
           "title",
           "file",
           "line",
-          "status"
+          "status",
+          "area"
         ],
         "type": "object",
         "properties": {
@@ -7629,6 +7630,12 @@
           },
           "status": {
             "type": "string"
+          },
+          "area": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "description": "A posted finding and its status on the PR."
@@ -8470,7 +8477,10 @@
           "detail",
           "suggestion",
           "decision",
-          "edited"
+          "edited",
+          "area",
+          "confidence",
+          "rule"
         ],
         "type": "object",
         "properties": {
@@ -8513,6 +8523,24 @@
             "type": "string"
           },
           "edited": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "area": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "confidence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rule": {
             "type": [
               "null",
               "string"

@@ -3,6 +3,7 @@
 // makes after each push or reply until none is open or the PR closes.
 import type { Posted } from '../api/types'
 import { ago } from '../utils/format'
+import { severityIcon } from './severity'
 
 defineProps<{ posted: Posted }>()
 const mark: Record<string, string> = { fixed: '✅', closed: '⚪' }
@@ -32,7 +33,7 @@ const mark: Record<string, string> = { fixed: '✅', closed: '⚪' }
         class="flex min-w-0 items-start gap-2"
         data-testid="on-pr-finding"
       >
-        <span aria-hidden="true">{{ mark[f.status] ?? (f.severity === 'breaks' ? '🔴' : '🟠') }}</span>
+        <span aria-hidden="true">{{ mark[f.status] ?? severityIcon(f.severity) }}</span>
         <span
           class="min-w-0 flex-1"
           :class="f.status === 'open' ? '' : 'text-muted line-through'"

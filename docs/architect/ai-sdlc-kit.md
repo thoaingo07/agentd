@@ -212,7 +212,7 @@ reviews its code (`Application/Conventions/RepositoryConventions.cs`):
   - a job's first turn, between the work item and "How to work": follow them in everything it changes;
     agentd's workflow wins where they disagree;
   - a review (review session or chat `!review`): check the change against them; breaking a stated
-    requirement (must, never, always, only) is a finding (`breaks`); preferences aren't;
+    requirement (must, never, always, only) is a finding (area `conventions`, severity `blocker`); preferences aren't;
   - Fix it on a review page: follow them.
 
 When the kit lands, step 4 above takes these files from the same reader.

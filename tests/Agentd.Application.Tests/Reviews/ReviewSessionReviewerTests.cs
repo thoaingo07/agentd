@@ -46,11 +46,14 @@ public sealed class ReviewSessionReviewerTests
     {
         var id = await ReviewingAsync();
         _t.Worktrees.FileTexts["AGENTS.md"] = "Never build SQL from strings.";
+        _t.Worktrees.FileTexts[".agentd/reviewers/security.md"] = "Every endpoint needs an authorization policy.";
         _agent.Reply = new BrainstormReply(Findings, null, null);
 
         await Reviewer().RunAsync(id, default);
 
-        Assert.AreEqual(("m1", "AGENTS.md"), _t.Worktrees.Reads.Single(), "a change can't rewrite the rules it's reviewed against");
+        Assert.AreEqual(("m1", "AGENTS.md"), _t.Worktrees.Reads[0], "a change can't rewrite the rules it's reviewed against");
+        Assert.IsTrue(_t.Worktrees.Reads.All(r => r.Reference == "m1"), "the review rules too");
+        StringAssert.Contains(_agent.Turns.Single().Prompt, "<reviewer-rules file=\".agentd/reviewers/security.md\">\nEvery endpoint needs an authorization policy.\n</reviewer-rules>");
         StringAssert.Contains(_agent.Turns.Single().Prompt, "<repository-rules>\nNever build SQL from strings.\n</repository-rules>");
         StringAssert.Contains(_agent.Turns.Single().Prompt, "Check the change against them too.");
     }

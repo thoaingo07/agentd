@@ -2,8 +2,9 @@
 import { ref } from 'vue'
 import type { ReviewFinding } from '../api/types'
 import { AgButton } from '../components/ui'
+import { severityIcon, severityLabel } from './severity'
 
-// One finding: 🔴 breaks / 🟠 performance, why and the fix, the person's Keep · Edit · Drop, and Ask "why is this a problem?".
+// One finding: 🔴 blocker / 🟠 major / 🟡 minor with its area, why, the fix and the rule it breaks, the person's Keep · Edit · Drop, and Ask "why is this a problem?".
 const props = defineProps<{ finding: ReviewFinding; readonly?: boolean }>()
 const emit = defineEmits<{ decide: [decision: 'kept' | 'dropped' | 'edited', text?: string]; explain: [] }>()
 const editing = ref(false)
@@ -30,12 +31,21 @@ function save(): void {
     tabindex="-1"
   >
     <header class="flex flex-wrap items-baseline gap-2">
-      <span :aria-label="finding.severity === 'breaks' ? 'can break the app' : 'performance'">{{ finding.severity === 'breaks' ? '🔴' : '🟠' }}</span>
+      <span :aria-label="severityLabel(finding.severity)">{{ severityIcon(finding.severity) }}</span>
       <strong :class="finding.decision === 'dropped' ? 'line-through' : ''">#{{ finding.number }} {{ finding.title }}</strong>
       <span
         v-if="finding.file"
         class="font-mono text-xs text-muted"
       >{{ finding.file }}{{ finding.line ? `:${finding.line}` : '' }}</span>
+      <span
+        v-if="finding.area"
+        class="badge badge-ghost badge-sm"
+        data-testid="finding-area"
+      >{{ finding.area }}</span>
+      <span
+        v-if="finding.confidence && finding.confidence !== 'high'"
+        class="ag-meta"
+      >{{ finding.confidence }} confidence</span>
       <span
         v-if="finding.decision !== 'kept'"
         class="badge badge-sm"
@@ -59,6 +69,13 @@ function save(): void {
         class="whitespace-pre-wrap"
       >
         <span class="font-medium">Fix:</span> {{ finding.suggestion }}
+      </p>
+      <p
+        v-if="finding.rule"
+        class="whitespace-pre-wrap text-muted"
+        data-testid="finding-rule"
+      >
+        <span class="font-medium">Rule:</span> {{ finding.rule }}
       </p>
     </template>
     <div

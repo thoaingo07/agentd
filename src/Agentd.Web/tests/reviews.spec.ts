@@ -15,7 +15,7 @@ let comments: object[]
 let asks: Record<string, unknown>[]
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const diff = 'diff --git a/src/Sync.cs b/src/Sync.cs\n--- a/src/Sync.cs\n+++ b/src/Sync.cs\n@@ -40,2 +40,2 @@\n var page = 0;\n-var rows = await ReadAllAsync(table);\n+await foreach (var chunk in KeysetAsync(table))\n'
-const finding = { number: 1, severity: 'breaks', file: 'src/Sync.cs', line: 41, title: 'Unbounded read', detail: 'Large tables load at once.', suggestion: 'Page by key.', decision: 'kept', edited: null }
+const finding = { number: 1, severity: 'breaks', file: 'src/Sync.cs', line: 41, title: 'Unbounded read', detail: 'Large tables load at once.', suggestion: 'Page by key.', decision: 'kept', edited: null, area: 'correctness', confidence: 'high', rule: null }
 const router = () => createRouter({ history: createMemoryHistory(), routes: [
   { path: '/reviews', name: 'reviews', component: { template: '<div />' } },
   { path: '/reviews/:id', name: 'review', component: { template: '<div />' } },
