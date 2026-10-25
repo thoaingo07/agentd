@@ -71,6 +71,28 @@ public sealed class ModelsOptionsValidator(IOptions<JobOptions> jobs) : IValidat
             }
         }
 
+        // A reviewer on the coder's own profile and model tends to agree with it: the cross-check needs another model.
+        var coder = jobs.Value.Steps.TryGetValue(JobSteps.Implement, out var implement) ? implement : new StepModel();
+        foreach (var (reviewer, i) in jobs.Value.CrossCheck.Reviewers.Select((r, i) => (r, i)))
+        {
+            if (reviewer.Profile is { Length: > 0 } profile && !options.Profiles.ContainsKey(profile))
+            {
+                errors.Add($"Agentd:Jobs:CrossCheck:Reviewers:{i}:Profile '{profile}' isn't in Agentd:Models:Profiles.");
+            }
+            else if (string.Equals(Blank(reviewer.Profile), Blank(coder.Profile), StringComparison.OrdinalIgnoreCase)
+                && string.Equals(Blank(reviewer.Model), Blank(coder.Model), StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add($"Agentd:Jobs:CrossCheck:Reviewers:{i} is the implement step's own profile and model: give it another one.");
+            }
+        }
+
+        if (jobs.Value.CrossCheck.Enabled && jobs.Value.CrossCheck.Reviewers.Count == 0)
+        {
+            errors.Add("Agentd:Jobs:CrossCheck is on but has no Reviewers.");
+        }
+
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

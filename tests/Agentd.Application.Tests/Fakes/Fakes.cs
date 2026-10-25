@@ -377,6 +377,11 @@ internal sealed class FakeWorktrees : IWorktreeManager
             : Task.FromResult(NextCommit);
     }
 
+    /// <summary>What HeadCommitAsync answers for every worktree.</summary>
+    public string Head { get; set; } = "h1";
+
+    public Task<string> HeadCommitAsync(WorktreePath worktree, CancellationToken cancellationToken) => Task.FromResult(Head);
+
     public Task PushHeadAsync(string path, string branch, CancellationToken cancellationToken)
     {
         if (PushFailure is { } failure)
@@ -416,6 +421,8 @@ internal sealed class FakePullRequests : IPullRequestService
 
     public List<(string Source, string Target, string Title)> Created { get; } = [];
 
+    public List<string> Descriptions { get; } = [];
+
     public Task<PullRequestRef?> FindOpenAsync(Repository repository, BranchName source, CancellationToken cancellationToken) => Task.FromResult(Existing);
 
     /// <summary>Who the calls run as (an <c>AdoActor</c>'s Current), recorded per created PR.</summary>
@@ -426,6 +433,7 @@ internal sealed class FakePullRequests : IPullRequestService
     public Task<PullRequestRef> CreateAsync(Repository repository, BranchName source, string target, string title, string description, WorkItemId workItem, CancellationToken cancellationToken)
     {
         Created.Add((source.Value, target, title));
+        Descriptions.Add(description);
         CreatedAs.Add(ActingAs?.Invoke());
         return Task.FromResult(new PullRequestRef(77, new Uri("https://dev.azure.com/ermsystem/Portal/_git/sysmin/pullrequest/77")));
     }

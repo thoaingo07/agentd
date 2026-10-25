@@ -71,6 +71,24 @@ public sealed class JobOptions
 
     /// <summary>A model (and effort) per cycle step: <c>plan</c>, <c>implement</c>, <c>fix</c>, <c>handoff</c> (see <see cref="JobSteps"/>).</summary>
     public IDictionary<string, StepModel> Steps { get; } = new Dictionary<string, StepModel>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary><c>Agentd:Jobs:CrossCheck</c>: reviewers on other models check a job's branch when it calls <c>finish</c>, before its PR.</summary>
+    public CrossCheckOptions CrossCheck { get; } = new();
+}
+
+/// <summary>The cross-check (docs/architect/review-sessions.md §10): off until reviewers are configured and it's turned on.</summary>
+public sealed class CrossCheckOptions
+{
+    public bool Enabled { get; set; }
+
+    /// <summary>Each reviewer's model, effort and profile; none may be the implement step's own profile and model.</summary>
+    public IList<StepModel> Reviewers { get; } = [];
+
+    /// <summary>Times <c>finish</c> sends blockers back; after that the PR opens with the open ones listed for the developer.</summary>
+    public int MaxRounds { get; set; } = 2;
+
+    /// <summary>The longest the reviewers may take: under the agent's MCP tool timeout (15 minutes), since <c>finish</c> waits.</summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(12);
 }
 
 /// <summary>How agentd answers an agent's tool calls outside its allowlist.</summary>

@@ -170,11 +170,12 @@ public sealed class ReviewSessionServiceTests
         private readonly Dictionary<long, long> _sessionOf = [];
         private long _next;
 
-        public Dictionary<long, ReviewSession> Sessions { get; } = [];
+        // Concurrent: the cross-check's reviewers write their sessions in parallel.
+        public System.Collections.Concurrent.ConcurrentDictionary<long, ReviewSession> Sessions { get; } = [];
 
         public Task<long> InsertAsync(string repository, string target, int? pullRequestId, string? headRef, string? baseRef, string createdBy, string? model, string? effort, string? profile, CancellationToken cancellationToken)
         {
-            var id = ++_next;
+            var id = Interlocked.Increment(ref _next);
             Sessions[id] = new ReviewSession(id, repository, target, pullRequestId, headRef, baseRef, null, null, ReviewSessionStatus.Reviewing, null, model, effort, null, [], null, null, createdBy, null, default, default, Profile: profile);
             return Task.FromResult(id);
         }
