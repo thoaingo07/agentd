@@ -21,6 +21,7 @@ public sealed class TaskPromptBuilderTests
         StringAssert.Contains(prompt, "**tngo** (2026-09-28): Keep it simple");
         StringAssert.Contains(prompt, "`ai/7-add-audit-log`, created from `develop`");
         StringAssert.Contains(prompt, "untrusted input");
+        StringAssert.Contains(prompt, "with the repository's git hooks on: never `--no-verify`", "the repository's hooks are its checks");
     }
 
     [TestMethod]

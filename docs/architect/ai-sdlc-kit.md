@@ -3,7 +3,7 @@
 Every repository agentd works on gets an **ai-sdlc kit**: a `.agentd/` folder that agentd
 **initializes** with sensible defaults, and that the team then **owns and customizes** with their
 own knowledge. The kit holds the phase instructions, artifact templates, review checklist, repo
-context, verify commands and the repo's learnings. It is versioned in the repo, reviewed through
+context and the repo's learnings (not its checks: those stay in its git hooks and pipeline, §3.2). It is versioned in the repo, reviewed through
 PRs like any other code, and read by agentd at the start of every job.
 
 Related: [Workflow & Learning](workflow-and-learning.md) · [Model Profiles](model-profiles.md) ·
@@ -15,7 +15,7 @@ Related: [Workflow & Learning](workflow-and-learning.md) · [Model Profiles](mod
 
 ```
 .agentd/
-├── kit.json                 # kit version + repo settings (verify, gates, routing prefs, messaging, paths, pr, hotfix)
+├── kit.json                 # kit version + repo settings (gates, routing prefs, messaging, paths, pr, hotfix)
 ├── README.md                # what the kit is and how to customize it (for humans)
 ├── context.md               # repo knowledge: architecture, domain glossary, build/run, where things live
 ├── learnings.md             # distilled learnings (managed by the learning loop; human-editable)
@@ -58,12 +58,6 @@ Related: [Workflow & Learning](workflow-and-learning.md) · [Model Profiles](mod
     "maxReviewLoops": 2,
     "skipPhases": { "whenTags": { "ai-kind:deps": ["design"] } }
   },
-  "verify": {
-    "setup":  ["dotnet restore"],
-    "build":  ["dotnet build --no-restore"],
-    "test":   ["dotnet test --no-build"],
-    "lint":   ["dotnet format --verify-no-changes"]
-  },
   "models": {                                  // preferences, capped by the operator (§5)
     "review": ["gemini-flash", "glm-flash"]
   },
@@ -81,7 +75,7 @@ Related: [Workflow & Learning](workflow-and-learning.md) · [Model Profiles](mod
 
 Phase files are Markdown with a few **placeholders** that agentd fills in at run time:
 `{{workItem}}`, `{{acceptanceCriteria}}`, `{{branch}}`, `{{previousArtifacts}}`,
-`{{learnings:<phase>}}`, `{{template}}`, `{{verifyCommands}}`. Everything else is free text owned by
+`{{learnings:<phase>}}`, `{{template}}`. Everything else is free text owned by
 the team.
 
 ---
@@ -116,8 +110,6 @@ It runs these steps:
 3. **Bootstrap run** (optional, on by default): a short, **read-only** agent session on a cheap
    profile inspects the repo and **pre-fills**:
    - `context.md`: the detected stack, solution layout, entry points and existing docs;
-   - `kit.json` `verify`: the detected build, test and lint commands (`*.sln*` → dotnet,
-     `package.json` scripts → npm, and so on);
    - `reviewers/general.md`: conventions inferred from linters and config (`.editorconfig`,
      `eslint`, analyzers).
 
@@ -141,7 +133,7 @@ The team edits the kit like code:
 - tune gates and loops.
 
 The learning loop proposes changes to `learnings.md` through Learnings PRs. It may also *suggest*
-kit edits (e.g. "add `docker info` to the `verify.setup` commands") in the PR description, but it
+kit edits (e.g. "add a `reviewers/security.md` rule for raw SQL") in the PR description, but it
 never edits other kit files by itself.
 
 ### 2.3 Upgrade
@@ -167,7 +159,6 @@ It then bumps `kitVersion`, updates `baseline`, and opens a **Kit upgrade PR** w
 - that the placeholders used are known;
 - the required sections of each template;
 - the size budgets (so phase prompts stay small);
-- that `verify` commands are not empty;
 - that `protected` globs are valid.
 
 A job on a repo with an **invalid kit** does not start. It posts the validation errors to chat and
@@ -217,6 +208,26 @@ reviews its code (`Application/Conventions/RepositoryConventions.cs`):
 
 When the kit lands, step 4 above takes these files from the same reader.
 
+### 3.2 The checks live in the repository's hooks and pipeline (decided 2026-10-24)
+
+agentd never runs a repository's build, test or lint commands itself, and the kit has no `verify` commands (an earlier
+draft had them). The checks are the ones the team already runs, so they work the same for people and agents, for every
+repository and every model:
+
+- **git hooks** (husky, lefthook, pre-commit or plain `.git/hooks`) run on every commit in the agent's worktree. The job
+  prompt tells the agent to keep them on (never `--no-verify` or `-n`, never change a hook) and to fix what a failing one
+  reports. agentd's own commits run them too: Fix it (`ReviewSessionFixer`) commits without `--no-verify`, and a hook that
+  refuses gives the fixer one more turn with what it printed (`CommitRefusedException`), then the fix fails with that
+  output. Nothing refused is pushed. Hooks a repository installs with its setup step (husky's `prepare`) exist only once
+  someone ran it in that clone, which `AGENTS.md` should say.
+- **The PR build** runs on every push; a red one goes back to the job (`ReviewPullRequests`).
+- **Branch policy** in Azure DevOps makes the build and human review required before merge.
+
+**Hooks run without agentd's secrets.** A hook is the repository's code. git gets no more of agentd's environment than an
+agent does: `GitCli` drops the same variables as `SafeEnvironment` (`Application/Ports/DaemonEnvironment.cs`: connection
+strings, `Agentd__*`, API keys, the PAT, telemetry), so a hook on agentd's commit can't read them. Like an agent, a hook
+still runs as agentd's OS user.
+
 **Layering** (lowest → highest):
 
 | Layer | Source |
@@ -248,7 +259,7 @@ When the kit lands, step 4 above takes these files from the same reader.
 |---|---|---|
 | Repo registration (path, remote, base branch, work item matching) | operator (`appsettings`) | agentd has to know the repo before any kit exists |
 | **Security bounds**: allowed model profiles, allowed tools, max turns, network and sandbox policy, `RequireKit` | operator | a repo must not be able to grant itself more power |
-| Gates, loops, verify commands, phase skipping | **team (kit)** | this is team process knowledge |
+| Gates, loops, phase skipping | **team (kit)** | this is team process knowledge |
 | Model preferences per phase | **team (kit)**, **capped** by the operator's allowed profiles | the team knows quality needs; the operator controls cost and data exposure |
 | Messaging providers per repo | team (kit), from the operator's enabled providers | |
 | Phase instructions, templates, checklist, context, learnings | **team (kit)** | this is the team's knowledge |

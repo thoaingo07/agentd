@@ -81,21 +81,47 @@ public sealed partial class ReviewSessionFixer(
             var comments = await store.ListCommentsAsync(id, ct).ConfigureAwait(false);
             var feedback = ReviewFeedback.Render($"{session.BaseRef}", session.Summary, session.Findings, comments);
             var rules = await new RepositoryConventions(worktrees).ReadAsync(repo, session.BaseCommit ?? session.BaseRef ?? repo.BaseBranch, ct).ConfigureAwait(false);
-            var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, id, new BrainstormTurn(id, path, Guid.NewGuid(), false, Prompt(branch, feedback) + RepositoryConventions.ForWork(rules), session.Model, session.Effort, ThreadTurnKind.ReviewFix), ct)
+            var turn = Guid.NewGuid();
+            var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, id, new BrainstormTurn(id, path, turn, false, Prompt(branch, feedback) + RepositoryConventions.ForWork(rules), session.Model, session.Effort, ThreadTurnKind.ReviewFix), ct)
                 .ConfigureAwait(false);
-            if (reply.UsageLimitedUntil is { } until || reply.Text is null)
+            if (Unanswered(reply) is { } why)
             {
-                await EndAsync(id, Failed, reply.UsageLimitedUntil is { } u
-                    ? string.Create(CultureInfo.InvariantCulture, $"The Claude usage limit is reached until {u:HH:mm} UTC. Send Fix it again after that.")
-                    : $"The fixer didn't answer ({reply.Error ?? "no reply"}).", ct).ConfigureAwait(false);
+                await EndAsync(id, Failed, why, ct).ConfigureAwait(false);
                 return;
             }
 
             var kept = ReviewFeedback.Kept(session.Findings);
-            var commit = await worktrees.CommitAllAsync(path, Message(id, session.CreatedBy, kept, comments.Count), ct).ConfigureAwait(false);
+            var message = Message(id, session.CreatedBy, kept, comments.Count);
+            string? commit;
+            try
+            {
+                commit = await worktrees.CommitAllAsync(path, message, ct).ConfigureAwait(false);
+            }
+            catch (CommitRefusedException refused)
+            {
+                // The repository's hooks are its checks: the fixer gets one more turn with what they said, never a way around them.
+                reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, id, new BrainstormTurn(id, path, turn, true, HookPrompt(refused.Output), session.Model, session.Effort, ThreadTurnKind.ReviewFix), ct)
+                    .ConfigureAwait(false);
+                if (Unanswered(reply) is { } again)
+                {
+                    await EndAsync(id, Failed, again, ct).ConfigureAwait(false);
+                    return;
+                }
+
+                try
+                {
+                    commit = await worktrees.CommitAllAsync(path, message, ct).ConfigureAwait(false);
+                }
+                catch (CommitRefusedException still)
+                {
+                    await EndAsync(id, Failed, $"The repository's git hooks refused the fix: {Clip(still.Output)}", ct).ConfigureAwait(false);
+                    return;
+                }
+            }
+
             if (commit is null)
             {
-                await EndAsync(id, NoChange, Clip(reply.Text), ct).ConfigureAwait(false);
+                await EndAsync(id, NoChange, Clip(reply.Text ?? string.Empty), ct).ConfigureAwait(false);
                 return;
             }
 
@@ -137,6 +163,16 @@ public sealed partial class ReviewSessionFixer(
 
     internal static string Prompt(string branch, string feedback) =>
         $"Fix this review of the branch `{branch}`. agentd will commit your edits and push them to `{branch}`, then review them again.\n\n{feedback}";
+
+    internal static string HookPrompt(string output) =>
+        "agentd's commit of your edits was refused by the repository's git hooks. They printed:\n\n<hook-output>\n" + output.Trim() +
+        "\n</hook-output>\n\nFix what they report in the code (never by skipping or changing the hooks), then stop: agentd commits again.";
+
+    /// <summary>Why a turn gave no fix to commit, or null when it answered.</summary>
+    private static string? Unanswered(BrainstormReply reply) =>
+        reply.UsageLimitedUntil is { } u ? string.Create(CultureInfo.InvariantCulture, $"The Claude usage limit is reached until {u:HH:mm} UTC. Send Fix it again after that.")
+        : reply.Text is null ? $"The fixer didn't answer ({reply.Error ?? "no reply"})."
+        : null;
 
     internal static string Message(long id, string by, IReadOnlyList<ReviewFinding> kept, int comments)
     {

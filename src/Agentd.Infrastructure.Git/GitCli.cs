@@ -40,7 +40,8 @@ public sealed record GitResult(int ExitCode, string StandardOutput, string Stand
 /// <summary>
 /// Runs <c>git</c> with an argument list (never a shell string), no interactive prompts, a timeout, and agentd's SSH key
 /// when present. Commands that reach a remote also get the HTTPS credentials (<see cref="IGitHttpCredentials"/>) as
-/// environment config, so they're never in the arguments, a log or a clone's config.
+/// environment config, so they're never in the arguments, a log or a clone's config. agentd's own settings and secrets
+/// (<see cref="DaemonEnvironment"/>) are left out of git's environment, since git runs the repository's hooks.
 /// </summary>
 public sealed partial class GitCli(IOptions<GitOptions> options, IGitHttpCredentials? http = null)
 {
@@ -103,6 +104,12 @@ public sealed partial class GitCli(IOptions<GitOptions> options, IGitHttpCredent
         foreach (var arg in args)
         {
             psi.ArgumentList.Add(arg);
+        }
+
+        // git runs the repository's hooks on agentd's commits: they get no more of agentd's settings than an agent does.
+        foreach (var name in psi.Environment.Keys.Where(DaemonEnvironment.IsDaemonOnly).ToList())
+        {
+            psi.Environment.Remove(name);
         }
 
         psi.Environment["GIT_CONFIG_COUNT"] = headers.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);

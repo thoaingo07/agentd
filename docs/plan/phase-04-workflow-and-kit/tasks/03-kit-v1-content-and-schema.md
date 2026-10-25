@@ -1,5 +1,9 @@
 # T4.3 — Kit v1 content + `kit.v1.json` schema
 
+> **Changed 2026-10-24:** the kit has no `verify` commands and agentd runs no build, test or lint commands itself; the
+> checks stay in the repository's git hooks and PR pipeline ([ai-sdlc-kit.md](../../../architect/ai-sdlc-kit.md) §3.2).
+> Drop the `verify` parts of this task when it's built.
+
 | Phase | Depends on | Size | Layer / project |
 |---|---|---|---|
 | 4 | — | M | `kit/` (repo root), embedded in `Agentd.Infrastructure.Git` |
