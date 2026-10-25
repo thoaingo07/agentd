@@ -50,6 +50,15 @@ public interface IAzureDevOpsSearch
     /// <summary>One run, with each failed step's errors and the last lines of its log; null when it doesn't exist.</summary>
     Task<BuildDetail?> GetBuildAsync(int id, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// A PR's build validation runs (on <c>refs/pull/&lt;id&gt;/merge</c>), newest first, in the repository's own organization and
+    /// project: agentd works with repositories in several, and the configured project may be another.
+    /// </summary>
+    Task<IReadOnlyList<BuildHit>> ListPullRequestBuildsAsync(Domain.Repositories.Repository repository, int pullRequestId, int top, CancellationToken cancellationToken);
+
+    /// <summary><see cref="GetBuildAsync(int, CancellationToken)"/> in the repository's own organization and project.</summary>
+    Task<BuildDetail?> GetBuildAsync(Domain.Repositories.Repository repository, int id, CancellationToken cancellationToken);
+
     /// <summary>Full-text search of the project's wikis (Azure DevOps Search), best match first.</summary>
     Task<IReadOnlyList<WikiHit>> SearchWikiAsync(string text, int top, CancellationToken cancellationToken);
 

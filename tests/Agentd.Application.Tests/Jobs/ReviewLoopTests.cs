@@ -210,6 +210,7 @@ public sealed class ReviewLoopTests
         search.Latest = Build(903, "failed");
         await Review();
         Assert.AreEqual(2, _t.Jobs.Get(job).FixRounds, "the next failed run is a new round");
+        CollectionAssert.AreEqual(new[] { "ermsystem/Portal" }, search.Scopes.Distinct().ToList(), "the repository's own organization and project");
     }
 
     [TestMethod]
@@ -348,11 +349,24 @@ public sealed class ReviewLoopTests
     {
         public BuildHit? Latest { get; set; }
 
-        public Task<IReadOnlyList<BuildHit>> ListBuildsAsync(string? pipeline, string? branch, string? result, int top, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<BuildHit>>(Latest is null || branch != "refs/pull/77/merge" ? [] : [Latest]);
+        /// <summary>The organization/project of each call: always the PR's repository's, never the configured project.</summary>
+        public List<string> Scopes { get; } = [];
 
-        public Task<BuildDetail?> GetBuildAsync(int id, CancellationToken cancellationToken) =>
-            Task.FromResult<BuildDetail?>(new BuildDetail(Latest!, [new BuildFailure("dotnet test", "Task", "failed", ["exit code 1"], "Failed X")]));
+        public Task<IReadOnlyList<BuildHit>> ListPullRequestBuildsAsync(Domain.Repositories.Repository repository, int pullRequestId, int top, CancellationToken cancellationToken)
+        {
+            Scopes.Add($"{repository.AzureDevOps.Organization}/{repository.AzureDevOps.Project}");
+            return Task.FromResult<IReadOnlyList<BuildHit>>(Latest is null || pullRequestId != 77 ? [] : [Latest]);
+        }
+
+        public Task<BuildDetail?> GetBuildAsync(Domain.Repositories.Repository repository, int id, CancellationToken cancellationToken)
+        {
+            Scopes.Add($"{repository.AzureDevOps.Organization}/{repository.AzureDevOps.Project}");
+            return Task.FromResult<BuildDetail?>(new BuildDetail(Latest!, [new BuildFailure("dotnet test", "Task", "failed", ["exit code 1"], "Failed X")]));
+        }
+
+        public Task<IReadOnlyList<BuildHit>> ListBuildsAsync(string? pipeline, string? branch, string? result, int top, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<BuildDetail?> GetBuildAsync(int id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<WorkItemHit>> SearchWorkItemsAsync(WorkItemQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
 

@@ -164,10 +164,10 @@ public sealed class ReviewPullRequestsHandler(
         Job job, Domain.Repositories.Repository repository, int prId, CancellationToken ct)
     {
         BuildDetail? build = null;
-        var newest = search is null ? null : await search.ListBuildsAsync(null, $"refs/pull/{prId}/merge", null, 1, ct).ConfigureAwait(false) is [var first, ..] ? first : null;
+        var newest = search is null ? null : await search.ListPullRequestBuildsAsync(repository, prId, 1, ct).ConfigureAwait(false) is [var first, ..] ? first : null;
         if (newest is { Result: "failed" } failed && failed.Id != job.Review.LastBuildId)
         {
-            build = await search!.GetBuildAsync(failed.Id, ct).ConfigureAwait(false) ?? new BuildDetail(failed, []);
+            build = await search!.GetBuildAsync(repository, failed.Id, ct).ConfigureAwait(false) ?? new BuildDetail(failed, []);
         }
 
         var pr = await pullRequests.GetAsync(repository, prId, ct).ConfigureAwait(false);
