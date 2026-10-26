@@ -34,7 +34,7 @@ public sealed class RepositoryConventionsTests
 
         var request = await _t.RunningJobAsync();
 
-        StringAssert.Contains(request.Prompt, "## The repository's rules (its folders' `AGENTS.md` files on the target branch)");
+        StringAssert.Contains(request.Prompt, "## The repository's rules (its folders' rule files on the target branch)");
         StringAssert.Contains(request.Prompt, "Folders with their own rules (read the closest one to each file you touch; it adds to these): `src/Web/AGENTS.md`.");
         Assert.DoesNotContain("<repository-rules>", request.Prompt);
     }
@@ -56,6 +56,22 @@ public sealed class RepositoryConventionsTests
         StringAssert.Contains(prompt, "<repository-rules>\nRoot rules.\n</repository-rules>");
         StringAssert.Contains(prompt, "<folder-rules file=\"src/Web/AGENTS.md\">\nWeb rules.\n</folder-rules>\n<folder-rules file=\"src/AGENTS.md\">");
         StringAssert.Contains(prompt, "Other folders with their own rules (read the closest one to each file you touch; it adds to these): `docs/AGENTS.md`, `src/Webhooks/AGENTS.md`.");
+    }
+
+    [TestMethod]
+    public async Task A_folders_claude_md_counts_when_it_has_no_agents_md()
+    {
+        _t.Worktrees.FileTexts["src/AGENTS.md"] = "Source rules.";
+        _t.Worktrees.FileTexts["src/CLAUDE.md"] = "@AGENTS.md";
+        _t.Worktrees.FileTexts["src/Web/CLAUDE.md"] = "Web rules, for Claude.";
+        _t.Worktrees.FileTexts["src/Api/CLAUDE.md"] = "@../../docs/api.md";
+        _t.Worktrees.Files.AddRange(["src/AGENTS.md", "src/CLAUDE.md", "src/Web/CLAUDE.md", "src/Api/CLAUDE.md", "src/Web/claude.md.bak"]);
+
+        var rules = await new RepositoryConventions(_t.Worktrees).ReadAsync(_t.Registry.Repositories[0], "b1", default, ["src/Web/App.vue", "src/Api/Program.cs"]);
+
+        CollectionAssert.AreEqual(new[] { "src/AGENTS.md", "src/Api/CLAUDE.md", "src/Web/CLAUDE.md" }, rules!.Areas.ToList(), "AGENTS.md wins where a folder has both");
+        CollectionAssert.AreEqual(new[] { "src/Web/CLAUDE.md", "src/AGENTS.md" }, rules.Folders!.Select(f => f.File).ToList(), "a CLAUDE.md that only imports has no text of its own");
+        StringAssert.Contains(RepositoryConventions.ForReview(rules), "<folder-rules file=\"src/Web/CLAUDE.md\">\nWeb rules, for Claude.\n</folder-rules>");
     }
 
     [TestMethod]
