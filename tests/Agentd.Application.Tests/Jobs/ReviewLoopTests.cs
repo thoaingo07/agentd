@@ -352,6 +352,8 @@ public sealed class ReviewLoopTests
         /// <summary>The organization/project of each call: always the PR's repository's, never the configured project.</summary>
         public List<string> Scopes { get; } = [];
 
+        public IAzureDevOpsSearch? InProject(string? organization, string project) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<BuildHit>> ListPullRequestBuildsAsync(Domain.Repositories.Repository repository, int pullRequestId, int top, CancellationToken cancellationToken)
         {
             Scopes.Add($"{repository.AzureDevOps.Organization}/{repository.AzureDevOps.Project}");

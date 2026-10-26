@@ -123,8 +123,15 @@ internal sealed class McpTestHost : IAsyncDisposable
     /// <summary>One work item for any search: what agentd's Azure DevOps search would answer.</summary>
     internal sealed class Search : IAzureDevOpsSearch
     {
+        /// <summary>The organization/project of a search made with <see cref="InProject"/>.</summary>
+        private string? _in;
+
         public Task<IReadOnlyList<WorkItemHit>> SearchWorkItemsAsync(WorkItemQuery query, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<WorkItemHit>>([new WorkItemHit(5617, "User Story", $"Deploy to AKS ({query.State})", "Active", "Dev One", ["ai-workflow"], null)]);
+            Task.FromResult<IReadOnlyList<WorkItemHit>>([new WorkItemHit(5617, "User Story", $"Deploy to AKS ({query.State}){(_in is null ? string.Empty : $" in {_in}")}", "Active", "Dev One", ["ai-workflow"], null)]);
+
+        /// <summary>agentd signs in to the default organization and contoso, not to any other.</summary>
+        public IAzureDevOpsSearch? InProject(string? organization, string project) =>
+            organization is null or "contoso" ? new Search { _in = $"{organization ?? "default"}/{project}" } : null;
 
         public Task<IReadOnlyList<PullRequestHit>> ListPullRequestsAsync(string? repository, string status, int top, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<PullRequestHit>>([]);

@@ -33,7 +33,7 @@ public sealed record WikiHit(string Wiki, string Path, IReadOnlyList<string> Sni
 /// <summary>A wiki page's markdown and its direct sub-pages; <paramref name="Wikis"/>: every wiki in the project.</summary>
 public sealed record WikiPage(string Wiki, string Path, string? Content, IReadOnlyList<string> SubPages, IReadOnlyList<string> Wikis);
 
-/// <summary>Read-only searches across the Azure DevOps project, for <c>!chat</c>'s tools (implemented in Infrastructure.AzureDevOps).</summary>
+/// <summary>Read-only searches across the configured Azure DevOps project (or another, <see cref="IAzureDevOpsSearch.InProject"/>), for <c>!chat</c>'s tools (implemented in Infrastructure.AzureDevOps).</summary>
 public interface IAzureDevOpsSearch
 {
     Task<IReadOnlyList<WorkItemHit>> SearchWorkItemsAsync(WorkItemQuery query, CancellationToken cancellationToken);
@@ -64,4 +64,10 @@ public interface IAzureDevOpsSearch
 
     /// <summary>A page by path (the wiki's root when empty) of <paramref name="wiki"/> (the project wiki when empty); null when there's no such page.</summary>
     Task<WikiPage?> GetWikiPageAsync(string? wiki, string? path, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The same searches in another project: of <paramref name="organization"/> (the configured one when null), signing in as
+    /// that organization does. Null when agentd doesn't sign in to that organization.
+    /// </summary>
+    IAzureDevOpsSearch? InProject(string? organization, string project);
 }

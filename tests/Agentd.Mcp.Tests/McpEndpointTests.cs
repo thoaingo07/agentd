@@ -112,6 +112,22 @@ public sealed class McpEndpointTests
     }
 
     [TestMethod]
+    public async Task A_chat_searches_another_project_or_organization_but_not_one_agentd_doesnt_sign_in_to()
+    {
+        await using var host = await McpTestHost.StartAsync();
+        await using var chat = await host.ClientAsync(host.Tokens.IssueChat(7));
+
+        var project = await chat.CallToolAsync("ado_search_work_items", Args(("state", "New"), ("project", "Billing")));
+        var other = await chat.CallToolAsync("ado_search_work_items", Args(("state", "New"), ("project", "contoso / Shop")));
+        var unknown = await chat.CallToolAsync("ado_search_work_items", Args(("project", "fabrikam/Web")));
+
+        StringAssert.Contains(((TextContentBlock)project.Content[0]).Text, "Deploy to AKS (New) in default/Billing");
+        StringAssert.Contains(((TextContentBlock)other.Content[0]).Text, "Deploy to AKS (New) in contoso/Shop");
+        Assert.IsTrue(unknown.IsError);
+        StringAssert.Contains(((TextContentBlock)unknown.Content[0]).Text, "doesn't sign in to the organization of \"fabrikam/Web\"");
+    }
+
+    [TestMethod]
     public async Task A_chat_reads_a_failed_run_with_its_errors_and_log_end()
     {
         await using var host = await McpTestHost.StartAsync();
