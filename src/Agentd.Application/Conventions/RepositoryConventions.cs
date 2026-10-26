@@ -7,17 +7,17 @@ namespace Agentd.Application.Conventions;
 
 /// <summary>
 /// A repository's own rules for agents (docs/architect/ai-sdlc-kit.md §5): its root <c>AGENTS.md</c> (or <c>CLAUDE.md</c> when
-/// it has none) and the <c>AGENTS.md</c> files in its folders, read from the target branch, never from the change, so a change
+/// it has none) and the <c>AGENTS.md</c> files in its folders (or a folder's <c>CLAUDE.md</c> when it has none), read from the target branch, never from the change, so a change
 /// can't rewrite the rules it's held to.
 /// </summary>
 /// <param name="Source">The root file the text came from; null when only folders have rules.</param>
 /// <param name="Text">The root rules, at most <see cref="RepositoryConventions.MaxBytes"/>.</param>
 /// <param name="Truncated">The root file was longer: the agent reads the rest itself.</param>
-/// <param name="Areas">The folders' <c>AGENTS.md</c> files (the closest one applies, adding to those above it).</param>
+/// <param name="Areas">The folders' rule files (the closest one applies, adding to those above it).</param>
 /// <param name="Folders">The folder files whose text is in the prompt: for a review, those above the changed files, closest first.</param>
 public sealed record RepositoryRules(string? Source, string Text, bool Truncated, IReadOnlyList<string> Areas, IReadOnlyList<FolderRules>? Folders = null);
 
-/// <summary>A folder's <c>AGENTS.md</c> at the target branch.</summary>
+/// <summary>A folder's <c>AGENTS.md</c> (or <c>CLAUDE.md</c>) at the target branch.</summary>
 public sealed record FolderRules(string File, string Text, bool Truncated);
 
 /// <summary>
@@ -54,8 +54,7 @@ public sealed class RepositoryConventions(IWorktreeManager git)
             }
         }
 
-        var nested = (await git.ListFilesAsync(repository, reference, cancellationToken).ConfigureAwait(false))
-            .Where(f => f.EndsWith("/AGENTS.md", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList();
+        var nested = Nested(await git.ListFilesAsync(repository, reference, cancellationToken).ConfigureAwait(false));
         if (root is null && nested.Count == 0)
         {
             return null;
@@ -77,7 +76,8 @@ public sealed class RepositoryConventions(IWorktreeManager git)
                 break;
             }
 
-            if (await git.ReadFileAsync(repository, reference, file, budget, cancellationToken).ConfigureAwait(false) is { } text && text.Text.Trim() is { Length: > 0 } trimmed)
+            if (await git.ReadFileAsync(repository, reference, file, budget, cancellationToken).ConfigureAwait(false) is { } text && text.Text.Trim() is { Length: > 0 } trimmed
+                && !OnlyImports(trimmed))
             {
                 found.Add(new FolderRules(file, trimmed, text.Truncated));
                 budget -= Encoding.UTF8.GetByteCount(trimmed);
@@ -87,10 +87,24 @@ public sealed class RepositoryConventions(IWorktreeManager git)
         return found;
     }
 
+    /// <summary>
+    /// The folders' rule files: each folder's <c>AGENTS.md</c>, or its <c>CLAUDE.md</c> when it has none (like the root,
+    /// <see cref="Files"/>), in path order.
+    /// </summary>
+    internal static List<string> Nested(IEnumerable<string> files)
+    {
+        var inFolders = files.Where(f => f.Contains('/', StringComparison.Ordinal) && Files.Contains(f[(f.LastIndexOf('/') + 1)..])).ToList();
+        return inFolders
+            .GroupBy(f => f[..(f.LastIndexOf('/') + 1)], StringComparer.Ordinal)
+            .Select(g => Files.Select(name => g.Key + name).First(g.Contains))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+    }
+
     /// <summary>A folder's file applies to the changed files under that folder.</summary>
     private static bool Covers(string file, IReadOnlyCollection<string> changed)
     {
-        var folder = file[..(file.Length - "AGENTS.md".Length)];
+        var folder = file[..(file.LastIndexOf('/') + 1)];
         return changed.Any(c => c.StartsWith(folder, StringComparison.Ordinal));
     }
 
@@ -112,7 +126,7 @@ public sealed class RepositoryConventions(IWorktreeManager git)
 
         var sb = new StringBuilder();
         sb.AppendLine();
-        sb.AppendLine(CultureInfo.InvariantCulture, $"## The repository's rules ({(rules.Source is null ? "its folders' `AGENTS.md` files" : $"`{rules.Source}`")} on the target branch)");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"## The repository's rules ({(rules.Source is null ? "its folders' rule files" : $"`{rules.Source}`")} on the target branch)");
         sb.AppendLine(how);
         if (rules.Truncated)
         {

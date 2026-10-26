@@ -190,7 +190,8 @@ reviews its code (`Application/Conventions/RepositoryConventions.cs`):
 
 - **What:** the root `AGENTS.md`, or `CLAUDE.md` when there's none (a `CLAUDE.md` that only imports,
   like `@AGENTS.md`, has no rules of its own). Up to 24 KB; a longer file is cut at a whole line and the
-  agent is told to read the rest. Other `AGENTS.md` files in subfolders are listed by path (at most 30),
+  agent is told to read the rest. Other `AGENTS.md` files in subfolders (or a folder's `CLAUDE.md` when it has
+  no `AGENTS.md`, added 2026-10-25; one that only imports adds no text) are listed by path (at most 30),
   and the agent reads the closest one to each file it touches; they count even when there's no root file.
   A review session (the Reviews page, the cross-check) also gets the text of the folder files above the
   changed files, closest first, up to 16 KB together (the rest stay listed). A job doesn't know yet which
