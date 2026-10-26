@@ -71,12 +71,18 @@ public sealed partial class ReviewSessionRechecker(
 
             // The reviewer account reviews a push once it has settled, and keeps reviewing new commits once everything's resolved.
             var moved = pr.SourceCommit != post.Head && (!own || Settled(post.SessionId, pr.SourceCommit));
-            if (ReviewFindings.AllResolved(post.Posted) && !(own && moved))
+            if (ReviewFindings.AllResolved(post.Posted) && !own)
             {
                 continue;
             }
 
+            // Replies on a finding's thread or on the main message (the account answers those even once everything's resolved).
             var threads = post.Posted.Findings.Select(f => f.Thread).OfType<int>().ToHashSet();
+            if (post.Posted.MainThread is { } main)
+            {
+                threads.Add(main);
+            }
+
             var comments = await pullRequests.ListCommentsAsync(repo, post.PullRequestId, ct).ConfigureAwait(false);
             var fresh = comments.Where(c => threads.Contains(c.ThreadId) && (post.Posted.RepliesSeenUntil is not { } seen || c.PublishedAt > seen)).ToList();
             if (moved || fresh.Count > 0)

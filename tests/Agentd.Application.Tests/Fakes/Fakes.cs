@@ -488,6 +488,9 @@ internal sealed class FakePullRequests : IPullRequestService
 
     public List<(int Pr, int Thread, string Text)> Replies { get; } = [];
 
+    /// <summary>Who each reply was posted as (<see cref="ActingAs"/>).</summary>
+    public List<Guid?> RepliesAs { get; } = [];
+
     public Task<PullRequestStatus> GetStatusAsync(Repository repository, int pullRequestId, CancellationToken cancellationToken) => Task.FromResult(Status);
 
     public Task<IReadOnlyList<PullRequestComment>> ListCommentsAsync(Repository repository, int pullRequestId, CancellationToken cancellationToken) =>
@@ -496,6 +499,7 @@ internal sealed class FakePullRequests : IPullRequestService
     public Task ReplyAsync(Repository repository, int pullRequestId, int threadId, string text, CancellationToken cancellationToken)
     {
         Replies.Add((pullRequestId, threadId, text));
+        RepliesAs.Add(ActingAs?.Invoke());
         return Task.CompletedTask;
     }
 

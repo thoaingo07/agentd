@@ -274,9 +274,10 @@ finding open again in a later re-check sets both active again.
 **A page's Send is re-checked too** (added 2026-10-14): a Send to a PR with findings is kept
 (`agentd.review_session_posts`: each finding with its thread and status, the main message's thread, the PR head, the
 replies seen, and the re-checks so far). On each review monitor pass (`ReviewSessionRechecker`), a new PR head or a new
-reply on a finding's thread, while one is open, gets one agent turn on a checkout of the new head (a fresh session, given
+reply on a finding's thread or on the main message, while one is open, gets one agent turn on a checkout of the new head (a fresh session, given
 each finding's text and the replies), then the same update of the PR as a chat `!review` (`PostedRechecks`: replies and
-statuses, threads for new findings, the main message edited and resolved or reopened), under the reviewer's own Azure
+statuses, threads for new findings, the main message edited and resolved or reopened, and replies on it answered in its
+thread: the `review-recheck` block's `answer`), under the reviewer's own Azure
 DevOps identity when they connected it. A reply without a readable `review-recheck` block is noted and waits for the next
 push. A completed or abandoned PR ends it. The page shows **On PR !n**: each posted finding's status and the re-checks. A
 session started from a chat `!review` is posted and re-checked from its thread, never twice.
@@ -453,7 +454,8 @@ a new push. A PR in a repository agentd doesn't know is logged once.
 treats it apart from a person's Send:
 - **Pushes settle first.** A new head is reviewed once it has stayed the PR's head for 5 minutes (`ReviewOnRequest.QuietPeriod`,
   timed from the pass that first saw it, in memory: a restart waits again), so a burst of pushes is reviewed once, at its
-  last commit. A reply on a finding's thread is answered on the next pass.
+  last commit. A reply on a finding's thread or on the main message is answered on the next pass, even once everything's
+  resolved.
 - **New commits after everything's resolved.** A person's Send stops at "all resolved"; the account's review keeps going:
   the agent is told every finding is resolved and to review what the new commits change, and a new problem gets its thread,
   reopens the main message and sets the vote back to waiting for the author.

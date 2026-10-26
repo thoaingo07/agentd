@@ -8,13 +8,13 @@ namespace Agentd.Application.Reviews;
 /// <summary>
 /// The re-check of findings posted to a PR, shared by a chat <c>!review</c> and a review page's Send (review-sessions.md §4):
 /// the prompt, then the PR's update (replies and statuses on each finding's thread, threads for new findings, the main
-/// message edited in place and resolved when nothing's open), then the one-line summary.
+/// message edited in place and resolved when nothing's open, the answer to replies on it), then the one-line summary.
 /// </summary>
 public static class PostedRechecks
 {
     /// <summary>
     /// The re-check prompt: the posted findings, the commits since <paramref name="lastHead"/>, and replies on each
-    /// finding's thread since the last check. <paramref name="withDetail"/>: a fresh agent session needs each finding's text.
+    /// finding's thread and on the main message since the last check. <paramref name="withDetail"/>: a fresh agent session needs each finding's text.
     /// </summary>
     public static string Prompt(string? lastHead, ReviewResult posted, IReadOnlyList<PullRequestComment> fresh, bool withDetail)
     {
@@ -38,11 +38,23 @@ public static class PostedRechecks
             }
         }
 
+        var main = posted.MainThread is { } m ? fresh.Where(c => c.ThreadId == m).ToList() : [];
+        if (main.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Replies on your main review message:");
+            foreach (var c in main)
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture, $"   reply from {c.Author}: {c.Content.ReplaceLineEndings(" ").Trim()}");
+            }
+        }
+
         sb.AppendLine();
         sb.Append("For each finding decide: fixed (the problem is gone in the code: check the code, not just the reply), closed (the author " +
             "convinced you it isn't a problem: say so briefly) or open (still there: reply only with what is still wrong and where, or null " +
-            "when there's nothing new to say). Add problems the new commits introduce under \"new\", in the review-findings shape (area, severity, confidence, file, line, title, detail, suggestion, rule). Then end " +
-            "with:\n```review-recheck\n{\"findings\":[{\"n\":1,\"status\":\"fixed\",\"reply\":null}],\"new\":[]}\n```");
+            "when there's nothing new to say). Add problems the new commits introduce under \"new\", in the review-findings shape (area, severity, confidence, file, line, title, detail, suggestion, rule). " +
+            (main.Count > 0 ? "Answer the replies on your main message under \"answer\" (one short reply, or null when they need none). " : string.Empty) +
+            "Then end with:\n```review-recheck\n{\"findings\":[{\"n\":1,\"status\":\"fixed\",\"reply\":null}],\"new\":[]}\n```");
         return sb.ToString();
     }
 
@@ -114,6 +126,11 @@ public static class PostedRechecks
         {
             try
             {
+                if (!string.IsNullOrWhiteSpace(recheck.Answer))
+                {
+                    await pullRequests.ReplyAsync(repo, pullRequestId, main, recheck.Answer.Trim(), ct).ConfigureAwait(false);
+                }
+
                 await pullRequests.UpdateThreadTextAsync(repo, pullRequestId, main, ReviewFindings.MainMessage(result, head, rechecks), ct).ConfigureAwait(false);
                 var (before, now) = (ReviewFindings.AllResolved(posted), ReviewFindings.AllResolved(result));
                 if (before != now)

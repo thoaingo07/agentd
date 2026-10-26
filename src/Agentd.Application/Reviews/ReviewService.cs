@@ -457,6 +457,11 @@ public sealed partial class ReviewService(
             }
 
             var threads = posted.Findings.Select(f => f.Thread).OfType<int>().ToHashSet();
+            if (posted.MainThread is { } main)
+            {
+                threads.Add(main);   // a reply on the main message is answered too
+            }
+
             var replied = (await pullRequests.ListCommentsAsync(repo, review.PullRequestId, ct).ConfigureAwait(false))
                 .Any(c => threads.Contains(c.ThreadId) && (posted.RepliesSeenUntil is not { } seen || c.PublishedAt > seen));
             if (pr.SourceCommit != review.HeadCommit || replied)
