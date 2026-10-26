@@ -20,6 +20,8 @@ public sealed class ChatTools(IAzureDevOpsSearch search, IWorkItemSource workIte
     /// <summary>What a tool answers at most; longer answers are cut with a note.</summary>
     public const int MaxAnswer = 12_000;
 
+    private const string ProjectHelp = "Another project: its name in the default organization, or organization/project; empty for the configured project.";
+
     [McpServerTool(Name = "ado_search_work_items"), Description("Search Azure DevOps work items in the project (newest change first). Every filter is optional.")]
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1707:Identifiers should not contain underscores", Justification = "Tool argument names, snake_case like the other agentd tools.")]
     public async Task<string> SearchWorkItems(
@@ -31,9 +33,10 @@ public sealed class ChatTools(IAzureDevOpsSearch search, IWorkItemSource workIte
         [Description("Only under this area path.")] string? area_path = null,
         [Description("Only under this iteration path, or @CurrentIteration for the current sprint.")] string? iteration = null,
         [Description("How many (1–50, default 20).")] int top = 20,
+        [Description(ProjectHelp)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var hits = await Ado(() => search.SearchWorkItemsAsync(new WorkItemQuery(text, type, state, assigned_to, tag, area_path, iteration, top), cancellationToken)).ConfigureAwait(false);
+        var hits = await Ado(() => Search(project).SearchWorkItemsAsync(new WorkItemQuery(text, type, state, assigned_to, tag, area_path, iteration, top), cancellationToken)).ConfigureAwait(false);
         return hits.Count == 0
             ? "No work items match."
             : Cap(string.Join('\n', hits.Select(h => string.Create(CultureInfo.InvariantCulture,
@@ -41,9 +44,12 @@ public sealed class ChatTools(IAzureDevOpsSearch search, IWorkItemSource workIte
     }
 
     [McpServerTool(Name = "ado_get_work_item"), Description("One work item: title, state, area, tags, description, acceptance criteria, repro steps and comments.")]
-    public async Task<string> GetWorkItem([Description("The work item id.")] int id, CancellationToken cancellationToken = default)
+    public async Task<string> GetWorkItem(
+        [Description("The work item id.")] int id,
+        [Description("Its organization, when it isn't the default one.")] string? organization = null,
+        CancellationToken cancellationToken = default)
     {
-        var item = await Ado(() => workItems.GetAsync(null, id, cancellationToken)).ConfigureAwait(false);
+        var item = await Ado(() => workItems.GetAsync(string.IsNullOrWhiteSpace(organization) ? null : organization.Trim(), id, cancellationToken)).ConfigureAwait(false);
         if (item is null)
         {
             return $"Work item #{id} doesn't exist (or isn't visible).";
@@ -72,9 +78,10 @@ public sealed class ChatTools(IAzureDevOpsSearch search, IWorkItemSource workIte
         [Description("A repository name; empty for the whole project.")] string? repository = null,
         [Description("active (default), completed, abandoned or all.")] string status = "active",
         [Description("How many (1–50, default 20).")] int top = 20,
+        [Description(ProjectHelp)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var hits = await Ado(() => search.ListPullRequestsAsync(repository, status, top, cancellationToken)).ConfigureAwait(false);
+        var hits = await Ado(() => Search(project).ListPullRequestsAsync(repository, status, top, cancellationToken)).ConfigureAwait(false);
         return hits.Count == 0
             ? "No pull requests match."
             : Cap(string.Join('\n', hits.Select(p => string.Create(CultureInfo.InvariantCulture,
@@ -124,9 +131,12 @@ public sealed class ChatTools(IAzureDevOpsSearch search, IWorkItemSource workIte
     }
 
     [McpServerTool(Name = "ado_list_pipelines"), Description("The project's pipelines (build definitions): id, name and folder.")]
-    public async Task<string> ListPipelines([Description("Only names containing this; empty for all.")] string? name = null, CancellationToken cancellationToken = default)
+    public async Task<string> ListPipelines(
+        [Description("Only names containing this; empty for all.")] string? name = null,
+        [Description(ProjectHelp)] string? project = null,
+        CancellationToken cancellationToken = default)
     {
-        var hits = await Ado(() => search.ListPipelinesAsync(name, cancellationToken)).ConfigureAwait(false);
+        var hits = await Ado(() => Search(project).ListPipelinesAsync(name, cancellationToken)).ConfigureAwait(false);
         return hits.Count == 0
             ? "No pipelines match."
             : Cap(string.Join('\n', hits.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Id} · {p.Name} · {p.Folder}"))));
@@ -138,16 +148,20 @@ public sealed class ChatTools(IAzureDevOpsSearch search, IWorkItemSource workIte
         [Description("A branch, e.g. develop or ai/5617-deploy.")] string? branch = null,
         [Description("succeeded, failed, canceled, partiallySucceeded; empty for any.")] string? result = null,
         [Description("How many (1–50, default 10).")] int top = 10,
+        [Description(ProjectHelp)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var hits = await Ado(() => search.ListBuildsAsync(pipeline, branch, result, top, cancellationToken)).ConfigureAwait(false);
+        var hits = await Ado(() => Search(project).ListBuildsAsync(pipeline, branch, result, top, cancellationToken)).ConfigureAwait(false);
         return hits.Count == 0 ? "No runs match." : Cap(string.Join('\n', hits.Select(Run)));
     }
 
     [McpServerTool(Name = "ado_get_build"), Description("One pipeline run: its result, and each failed step's errors and the last lines of its log.")]
-    public async Task<string> GetBuild([Description("The run (build) id.")] int id, CancellationToken cancellationToken = default)
+    public async Task<string> GetBuild(
+        [Description("The run (build) id.")] int id,
+        [Description(ProjectHelp)] string? project = null,
+        CancellationToken cancellationToken = default)
     {
-        var detail = await Ado(() => search.GetBuildAsync(id, cancellationToken)).ConfigureAwait(false);
+        var detail = await Ado(() => Search(project).GetBuildAsync(id, cancellationToken)).ConfigureAwait(false);
         if (detail is null)
         {
             return $"Run {id} doesn't exist (or isn't visible).";
@@ -180,6 +194,7 @@ public sealed class ChatTools(IAzureDevOpsSearch search, IWorkItemSource workIte
     public async Task<string> SearchWiki(
         [Description("What to look for.")] string text,
         [Description("How many (1–50, default 10).")] int top = 10,
+        [Description(ProjectHelp)] string? project = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -187,7 +202,7 @@ public sealed class ChatTools(IAzureDevOpsSearch search, IWorkItemSource workIte
             return "Say what to search for.";
         }
 
-        var hits = await Ado(() => search.SearchWikiAsync(text, top, cancellationToken)).ConfigureAwait(false);
+        var hits = await Ado(() => Search(project).SearchWikiAsync(text, top, cancellationToken)).ConfigureAwait(false);
         return hits.Count == 0
             ? "No wiki pages match."
             : Cap(string.Join('\n', hits.Select(h => $"[{h.Wiki}] {h.Path}{(h.Snippets.Count == 0 ? string.Empty : $" · …{string.Join(" … ", h.Snippets)}…")}")));
@@ -197,9 +212,10 @@ public sealed class ChatTools(IAzureDevOpsSearch search, IWorkItemSource workIte
     public async Task<string> GetWikiPage(
         [Description("The page path, e.g. /Runbooks/Deploy; empty for the top.")] string? path = null,
         [Description("The wiki's name; empty for the project wiki.")] string? wiki = null,
+        [Description(ProjectHelp)] string? project = null,
         CancellationToken cancellationToken = default)
     {
-        var page = await Ado(() => search.GetWikiPageAsync(wiki, path, cancellationToken)).ConfigureAwait(false);
+        var page = await Ado(() => Search(project).GetWikiPageAsync(wiki, path, cancellationToken)).ConfigureAwait(false);
         if (page is null)
         {
             return string.IsNullOrWhiteSpace(path) ? "The project has no such wiki." : $"No page {path} (search with ado_search_wiki for the right path).";
@@ -218,6 +234,19 @@ public sealed class ChatTools(IAzureDevOpsSearch search, IWorkItemSource workIte
 
         Section(sb, "Content", page.Content);
         return Cap(sb.ToString());
+    }
+
+    /// <summary>The searches in <paramref name="project"/> ("Project" in the default organization, or "organization/Project"), or the configured one.</summary>
+    private IAzureDevOpsSearch Search(string? project)
+    {
+        if (string.IsNullOrWhiteSpace(project))
+        {
+            return search;
+        }
+
+        var (organization, name) = project.Split('/', 2, StringSplitOptions.TrimEntries) is [var o, var n] ? (o, n) : (null, project.Trim());
+        return (name.Length == 0 ? null : search.InProject(organization, name))
+            ?? throw new McpException($"agentd doesn't sign in to the organization of \"{project}\": use a project of the default organization, or of one set up under Settings → Azure DevOps.");
     }
 
     private static string Run(BuildHit b) => string.Create(CultureInfo.InvariantCulture,

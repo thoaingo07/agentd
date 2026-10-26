@@ -7,14 +7,27 @@ using static Agentd.Infrastructure.AzureDevOps.AdoHttp;
 
 namespace Agentd.Infrastructure.AzureDevOps;
 
-/// <summary>Work item and pull request searches in the configured project (REST 7.1), for <c>!chat</c>.</summary>
+/// <summary>Work item and pull request searches in the configured project or another (<see cref="InProject"/>) (REST 7.1), for <c>!chat</c>.</summary>
 public sealed partial class AzureDevOpsSearch(HttpClient http, IOptions<AzureDevOpsOptions> options) : IAzureDevOpsSearch
 {
     public const int MaxTop = 50;
 
-    private string Org => Esc(options.Value.Organization);
+    private string? _organization;
+    private string? _project;
 
-    private string Project => Esc(options.Value.Project);
+    private string Org => Esc(_organization ?? options.Value.Organization);
+
+    private string Project => Esc(_project ?? options.Value.Project);
+
+    public IAzureDevOpsSearch? InProject(string? organization, string project)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(project);
+        var o = options.Value;
+        var asked = organization?.Trim();
+        var org = string.IsNullOrEmpty(asked) || string.Equals(asked, o.Organization, StringComparison.OrdinalIgnoreCase) ? o.Organization
+            : o.Organizations.Keys.FirstOrDefault(k => string.Equals(k, asked, StringComparison.OrdinalIgnoreCase));   // as it's configured
+        return org is null ? null : new AzureDevOpsSearch(http, options) { _organization = org, _project = project.Trim() };
+    }
 
     public async Task<IReadOnlyList<WorkItemHit>> SearchWorkItemsAsync(WorkItemQuery query, CancellationToken cancellationToken)
     {
@@ -156,7 +169,7 @@ public sealed partial class AzureDevOpsSearch(HttpClient http, IOptions<AzureDev
             ["searchText"] = text.Trim(),
             ["$top"] = Math.Clamp(top, 1, MaxTop),
             ["$skip"] = 0,
-            ["filters"] = new JsonObject { [ProjectFilter] = new JsonArray(options.Value.Project) },
+            ["filters"] = new JsonObject { [ProjectFilter] = new JsonArray(_project ?? options.Value.Project) },
         };
         var result = await SendAsync(http, HttpMethod.Post, $"{SearchHost(options.Value.BaseUrl)}{Org}/{Project}/_apis/search/wikisearchresults?api-version={ApiVersion}",
             body, "application/json", cancellationToken).ConfigureAwait(false);

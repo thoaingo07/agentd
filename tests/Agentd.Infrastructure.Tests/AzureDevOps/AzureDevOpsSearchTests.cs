@@ -176,6 +176,26 @@ public sealed class AzureDevOpsSearchTests : IDisposable
 
     public void Dispose() => _ado.Dispose();
 
+    [TestMethod]
+    public async Task Another_project_or_organization_is_searched_only_when_agentd_signs_in_to_it()
+    {
+        _ado.On(HttpMethod.Post, "/contoso/Shop/_apis/search/wikisearchresults", HttpStatusCode.OK, """{"count":0,"results":[]}""")
+            .On(HttpMethod.Get, "/ermsystem/Billing/_apis/build/definitions", HttpStatusCode.OK, """{"value":[]}""");
+        var search = Search();
+
+        await search.InProject("CONTOSO", " Shop ")!.SearchWikiAsync("helm", 5, default);
+        await search.InProject(null, "Billing")!.ListPipelinesAsync(null, default);
+
+        Assert.AreEqual("Shop", JsonNode.Parse(_ado.Requests[0].Body!)!["filters"]!["Project"]![0]!.GetValue<string>());
+        StringAssert.Contains(_ado.Requests[1].Url, "/ermsystem/Billing/_apis/build/definitions");
+        Assert.IsNull(search.InProject("fabrikam", "Web"), "an organization agentd has no sign-in for");
+    }
+
     private AzureDevOpsSearch Search() =>
-        new(_ado.Client(), Microsoft.Extensions.Options.Options.Create(new AzureDevOpsOptions { Organization = "ermsystem", Project = "Portal" }));
+        new(_ado.Client(), Microsoft.Extensions.Options.Options.Create(new AzureDevOpsOptions
+        {
+            Organization = "ermsystem",
+            Project = "Portal",
+            Organizations = new(StringComparer.OrdinalIgnoreCase) { ["contoso"] = new AzureDevOpsSignIn() },
+        }));
 }

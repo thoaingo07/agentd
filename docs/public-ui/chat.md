@@ -74,7 +74,12 @@ last 40 lines of its log; and **search the wiki** and read a page (the project w
 !chat what did the reviewers say on PR !3944, and is it addressed?
 !chat why did the last sysmin-ci run on develop fail?
 !chat how do we roll back a deploy? check the wiki runbooks
+!chat which builds failed this week in contoso/Shop?
 ```
+
+The searches look in the configured project unless you name another: a project of the same organization (`Billing`),
+or `organization/project` for another organization that agentd signs in to (one set up under **Settings → Azure DevOps →
+Other organizations**). Work item `contoso#812` is read from its own organization too.
 
 It reads Azure DevOps through agentd's own read-only tools: agentd answers them with its credentials, so the agent
 never sees the access token. A chat's tools stop working when it's closed. The wiki needs the PAT's **Wiki (Read)** scope.
