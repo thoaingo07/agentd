@@ -5,13 +5,17 @@ using Microsoft.Extensions.Options;
 
 namespace Agentd.Host.Workers;
 
-/// <summary>Polls Azure DevOps for tagged work items and claims them; backs off exponentially on failures.</summary>
+/// <summary>
+/// Polls Azure DevOps for tagged work items and claims them; backs off exponentially on failures. An Azure DevOps service hook
+/// about a work item starts the next poll early (<see cref="PollWake"/>), except while backing off.
+/// </summary>
 internal sealed partial class WorkItemPollingWorker(
     IServiceScopeFactory scopes,
     JobDispatcher dispatcher,
     WorkerStatus status,
     IClock clock,
     IOptions<SchedulerOptions> options,
+    PollWake wake,
     ILogger<WorkItemPollingWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -28,7 +32,14 @@ internal sealed partial class WorkItemPollingWorker(
             status.NextPollAt = clock.UtcNow + delay;
             try
             {
-                await Task.Delay(delay, stoppingToken).ConfigureAwait(false);
+                if (status.ConsecutivePollFailures > 0)
+                {
+                    await Task.Delay(delay, stoppingToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await wake.WaitAsync(PollTarget.WorkItems, delay, stoppingToken).ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException)
             {
