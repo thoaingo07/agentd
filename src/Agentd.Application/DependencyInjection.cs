@@ -36,6 +36,7 @@ public static class DependencyInjection
         services.AddSingleton<ProfileSessions>();
         services.AddSingleton<IStepAnnouncer, StepAnnouncer>();
         services.AddSingleton<JobDispatcher>();
+        services.AddSingleton(new PollWake());
         services.AddSingleton<Setup.ThreadTurns>();
         services.AddSingleton<Setup.RestartCheck>();
         services.AddScoped<IQueryHandler<GetJobStatus, IReadOnlyList<JobStatusRow>>, GetJobStatusHandler>();

@@ -357,6 +357,12 @@ The daemon keeps listening on `127.0.0.1` only, and `cloudflared` on the same se
    so it knows the browser is on https. `PublicOrigin` is only needed if the tunnel rewrites the
    `Host` header.
 
+4. **Azure DevOps service hooks (optional):** publish `/hooks/azure-devops` in the tunnel too, and add a second Access
+   application for `agentd.<your domain>/hooks/azure-devops` with a **Bypass** policy (Everyone), since Azure DevOps can't
+   sign in to Access. Only that path is bypassed. agentd checks the hook's own secret (`agentd secrets set
+   AzureDevOps:WebhookSecret`), and a hook only makes agentd poll sooner
+   ([pr-reviewer-and-monitor.md §2.1](pr-reviewer-and-monitor.md)).
+
 **Never point a tunnel or reverse proxy at the daemon in Mode `None`.** Every proxied request
 arrives from `127.0.0.1`. That's why Mode `None` rejects requests carrying forwarding headers
 (`X-Forwarded-For`, `Cf-Connecting-IP`, and so on), instead of treating them as the local user.

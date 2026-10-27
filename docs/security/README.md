@@ -270,6 +270,10 @@ Vue 3.5+ creates a Trusted Types policy named `vue` for its own internal use, wh
 warnings with the blocked URI, directive and document URL. It is exempt from the antiforgery filter
 because browsers send these reports without our header.
 
+`POST /hooks/azure-devops` is the other anonymous endpoint: Azure DevOps service hooks, checked against the
+`AzureDevOps:WebhookSecret` secret (Basic auth password, constant-time), rate-limited, body capped at 512 KB. A hook only
+makes agentd poll sooner; its payload is never trusted ([pr-reviewer-and-monitor.md §2.1](../architect/pr-reviewer-and-monitor.md)).
+
 ### 3.6 Artifacts
 
 Agent-written HTML pages at `/artifacts/<name>.html` get their own policy instead of 3.1: a CSP `sandbox` without

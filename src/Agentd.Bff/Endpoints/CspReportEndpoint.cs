@@ -27,6 +27,7 @@ public static partial class CspReportEndpoint
             o.AddPolicy(RateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 http.Connection.RemoteIpAddress?.ToString() ?? "local",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = PermitsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            AzureDevOpsHookEndpoint.AddRateLimit(o);
         });
 
     public static IEndpointConventionBuilder MapCspReport(this IEndpointRouteBuilder endpoints) =>

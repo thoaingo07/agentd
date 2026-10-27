@@ -44,6 +44,12 @@ public sealed class AzureDevOpsOptions
     /// <summary>The service principal's client secret. From secrets/env only, never from a committed file.</summary>
     public string? ClientSecret { get; set; }
 
+    /// <summary>
+    /// The password Azure DevOps service hooks send to <c>/hooks/azure-devops</c> (Basic auth), for every organization; unset:
+    /// no hooks, polling only. From secrets/env only.
+    /// </summary>
+    public string? WebhookSecret { get; set; }
+
     public Uri BaseUrl { get; set; } = new("https://dev.azure.com/");
 
     /// <summary>

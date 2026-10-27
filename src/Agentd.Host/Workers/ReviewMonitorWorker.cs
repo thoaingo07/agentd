@@ -7,11 +7,13 @@ namespace Agentd.Host.Workers;
 /// <summary>
 /// Every <see cref="JobOptions.ReviewPollInterval"/> while the scheduler is enabled: <see cref="ReviewPullRequests"/> for agentd's own PRs
 /// (with <see cref="JobOptions.ReviewLoop"/>), the re-checks of posted <c>!review</c>s, and review sessions a restart interrupted.
+/// An Azure DevOps service hook about a pull request starts the next pass early (<see cref="PollWake"/>).
 /// </summary>
 internal sealed partial class ReviewMonitorWorker(
     IServiceScopeFactory scopes,
     IOptions<JobOptions> jobOptions,
     IOptions<SchedulerOptions> schedulerOptions,
+    PollWake wake,
     ILogger<ReviewMonitorWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -21,11 +23,11 @@ internal sealed partial class ReviewMonitorWorker(
             return;
         }
 
-        using var timer = new PeriodicTimer(jobOptions.Value.ReviewPollInterval);
         try
         {
-            while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+            while (!stoppingToken.IsCancellationRequested)
             {
+                await wake.WaitAsync(PollTarget.PullRequests, jobOptions.Value.ReviewPollInterval, stoppingToken).ConfigureAwait(false);
                 try
                 {
                     var scope = scopes.CreateAsyncScope();

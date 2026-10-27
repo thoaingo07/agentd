@@ -115,6 +115,7 @@ public static class BffModule
 
         endpoints.MapTestSeeding(endpoints.ServiceProvider.GetRequiredService<IHostEnvironment>());   // E2E environment only
         endpoints.MapCspReport();   // outside the groups: anonymous, no antiforgery (browsers send it)
+        endpoints.MapAzureDevOpsHook();   // anonymous too: Azure DevOps service hooks, checked against their own secret
         var api = endpoints.MapGroup("/api").RequireAuthorization().AddEndpointFilter<AntiforgeryFilter>();
         endpoints.MapGroup("/bff").RequireAuthorization().AddEndpointFilter<AntiforgeryFilter>().MapSession().MapAdoConnect();
         endpoints.MapSetupSession().MapSetupSteps();   // GET /setup (the one-time link) and /api/setup (the setup session only)

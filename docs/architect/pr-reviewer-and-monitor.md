@@ -158,8 +158,21 @@ checkout removed.
 ### 2.1 What it watches
 
 `PullRequestMonitorWorker` polls every registered repo (default every 60 s, with per-repo ETags or
-cursors). Polling is used because the daemon runs on localhost. ADO service hooks to a tunneled
-webhook are an optional upgrade.
+cursors). Polling is used because the daemon runs on localhost. **Service hooks** (added 2026-10-26) make it react
+sooner when Azure DevOps can reach the daemon:
+
+- `POST /hooks/azure-devops` is anonymous to the web sign-in (Azure DevOps can't pass Cloudflare Access), so it checks its
+  own secret: the Basic auth password must be the `Agentd:AzureDevOps:WebhookSecret` secret, compared in constant time.
+  Without the secret there are no hooks (404). The body is capped at 512 KB and the endpoint is rate-limited per IP.
+- A hook only **wakes** a poll (`PollWake`): a pull request event (`git.pullrequest.created`, `…updated`, `…merged`, a
+  PR comment, `build.complete`) starts the review monitor's next pass now, and a work item event (`workitem.created`,
+  `…updated`, `…commented`) the work item poll. agentd reads the payload's `eventType` and nothing else, then reads
+  everything through the API as it does when polling, so a forged or replayed hook can only cause an early poll.
+- Passes stay at least 10 s apart and a burst of hooks adds one pass; the work item poll ignores hooks while it backs off.
+  Polling keeps running at its usual interval, so a missed hook only costs time.
+- The route in: Cloudflare Tunnel with an Access **bypass** for `/hooks/azure-devops` only
+  ([deployment.md §7.1](deployment.md)). The subscriptions (one per project and event) are created by agentd through the
+  service hooks API (W2, next).
 
 | Signal | ADO source | Default reaction |
 |---|---|---|
