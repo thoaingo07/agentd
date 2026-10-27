@@ -10,8 +10,9 @@ import ReviewStep from '../shared/setup/steps/ReviewStep.vue'
 import ArtifactStorageStep from '../shared/setup/steps/ArtifactStorageStep.vue'
 import FoldersStep from '../shared/setup/steps/FoldersStep.vue'
 import MonitoringSettings from './components/MonitoringSettings.vue'
+import ServiceHookSettings from './components/ServiceHookSettings.vue'
 
-/** Settings pages (Admins): the setup wizard's forms, Health (its review, live), and Monitoring (not in the wizard). */
+/** Settings pages (Admins): the setup wizard's forms, Health (its review, live), and Monitoring and Service hooks (not in the wizard). */
 export const settingsAreas: { name: string; title: string; component: Component }[] = [
   { name: 'health', title: 'Health', component: ReviewStep },
   { name: 'database', title: 'Database', component: DatabaseStep },
@@ -24,4 +25,5 @@ export const settingsAreas: { name: string; title: string; component: Component 
   { name: 'artifacts', title: 'Artifacts', component: ArtifactStorageStep },
   { name: 'folders', title: 'Folders', component: FoldersStep },
   { name: 'monitoring', title: 'Monitoring', component: MonitoringSettings },
+  { name: 'service-hooks', title: 'Service hooks', component: ServiceHookSettings },
 ]

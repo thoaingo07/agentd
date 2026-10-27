@@ -756,6 +756,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/service-hooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetServiceHookSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/service-hooks/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConnectServiceHooks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/restart": {
         parameters: {
             query?: never;
@@ -1819,6 +1851,10 @@ export interface components {
             repositories: components["schemas"]["RepositoryVm"][];
             messagingProviders: string[];
         };
+        ConnectServiceHooksRequest: {
+            /** @description agentd's public https address (or the full hook URL). */
+            url: null | string;
+        };
         /** @description A conversation line: `direction` is `out` (agentd) or `in` (a developer's reply or command, by `author`). */
         ConversationEntryVm: {
             /** Format: date-time */
@@ -2762,6 +2798,22 @@ export interface components {
         SendRequest: {
             /** @description `pr` (a PR's review: post it there) or `text` (copy it). */
             destination: null | string;
+        };
+        /** @description One project after Connect: the subscriptions made, or why none were. */
+        ServiceHookProjectVm: {
+            organization: string;
+            project: string;
+            /** Format: int32 */
+            subscriptions: number;
+            error: null | string;
+        };
+        /** @description Settings → Service hooks: where Azure DevOps posts, the secret's status (never its value), and the last hook since the start. */
+        ServiceHookStepVm: {
+            url: null | string;
+            suggestedUrl: null | string;
+            secret: components["schemas"]["SecretStatusVm"];
+            /** Format: date-time */
+            lastHookAt: null | string;
         };
         /** @description One re-check of a Send: when, at which PR head, and how the posted findings stood after it (or what went wrong). */
         SessionRecheck: {
@@ -4537,6 +4589,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StepCheckVm"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetServiceHookSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceHookStepVm"];
+                };
+            };
+        };
+    };
+    ConnectServiceHooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["ConnectServiceHooksRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceHookProjectVm"][];
                 };
             };
             /** @description Bad Request */

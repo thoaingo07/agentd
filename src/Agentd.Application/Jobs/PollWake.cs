@@ -17,7 +17,7 @@ public enum PollTarget
 /// still reads everything through the API, so what a hook's payload says is never trusted. Wakes during a pass add at most
 /// one more pass, and passes are at least <see cref="MinimumGap"/> apart, so a burst of hooks can't flood Azure DevOps.
 /// </summary>
-public sealed class PollWake(TimeSpan? minimumGap = null)
+public sealed class PollWake(TimeSpan? minimumGap = null, TimeProvider? time = null)
 {
     /// <summary>The shortest time between two passes of one worker, however many hooks arrive.</summary>
     public static readonly TimeSpan DefaultMinimumGap = TimeSpan.FromSeconds(10);
@@ -26,7 +26,14 @@ public sealed class PollWake(TimeSpan? minimumGap = null)
 
     public TimeSpan MinimumGap { get; } = minimumGap ?? DefaultMinimumGap;
 
-    public void Signal(PollTarget target) => _wakes[(int)target].Writer.TryWrite(true);
+    /// <summary>When the last wake came (a service hook), shown in Settings; null since the start.</summary>
+    public DateTimeOffset? LastSignalAt { get; private set; }
+
+    public void Signal(PollTarget target)
+    {
+        LastSignalAt = (time ?? TimeProvider.System).GetUtcNow();
+        _wakes[(int)target].Writer.TryWrite(true);
+    }
 
     /// <summary>Waits <paramref name="delay"/>, or less when <paramref name="target"/> is woken (never less than <see cref="MinimumGap"/>).</summary>
     public async Task WaitAsync(PollTarget target, TimeSpan delay, CancellationToken cancellationToken)

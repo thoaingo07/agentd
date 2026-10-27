@@ -53,7 +53,8 @@ public static class DependencyInjection
             .AddHttpMessageHandler<AdoAuthHandler>()
             .AddTypedClient<IWorkItemSource, AzureDevOpsWorkItemSource>()
             .AddTypedClient<IPullRequestService, AzureDevOpsPullRequests>()
-            .AddTypedClient<IAzureDevOpsSearch, AzureDevOpsSearch>();
+            .AddTypedClient<IAzureDevOpsSearch, AzureDevOpsSearch>()
+            .AddTypedClient<IServiceHookSubscriptions, AzureDevOpsServiceHooks>();
         return services;
 
         static HttpMessageHandler NoRedirects() => new SocketsHttpHandler { AllowAutoRedirect = false };

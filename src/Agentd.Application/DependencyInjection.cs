@@ -72,6 +72,7 @@ public static class DependencyInjection
         services.AddSingleton<AzureDevOps.AdoOnBehalf>();
         services.AddSingleton<Setup.SetupService>();
         services.AddSingleton<Setup.ArtifactStorageSettings>();
+        services.AddSingleton<Setup.ServiceHookSettings>();
         services.AddSingleton<Setup.FolderSettings>();
         services.AddSingleton<Incidents.MonitorSettings>();
         services.AddScoped<ICommandHandler<Permissions.PermissionAsk, Permissions.PermissionDecision>, Permissions.PermissionAskHandler>();

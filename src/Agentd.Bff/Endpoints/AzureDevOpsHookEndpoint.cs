@@ -3,11 +3,14 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using Agentd.Application.Jobs;
+using Agentd.Application.Ports;
+using Agentd.Application.Setup;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Agentd.Bff.Endpoints;
@@ -15,13 +18,14 @@ namespace Agentd.Bff.Endpoints;
 /// <summary>
 /// <c>POST /hooks/azure-devops</c>: Azure DevOps service hooks (docs/architect/pr-reviewer-and-monitor.md §2.1). Anonymous to
 /// the web sign-in (Azure DevOps can't sign in to Cloudflare Access), so it checks its own secret: the Basic auth password must
-/// be <c>Agentd:AzureDevOps:WebhookSecret</c>. A hook only wakes the poll it's about (<see cref="PollWake"/>); its payload is
+/// be <c>Agentd:AzureDevOps:WebhookSecret</c> (Key Vault or the environment, else the secret store, which Settings → Service
+/// hooks fills without a restart). A hook only wakes the poll it's about (<see cref="PollWake"/>); its payload is
 /// read for the event type and nothing else. Body capped at 512 KB, rate-limited per IP.
 /// </summary>
 public static partial class AzureDevOpsHookEndpoint
 {
-    public const string Path = "/hooks/azure-devops";
-    public const string SecretKey = "Agentd:AzureDevOps:WebhookSecret";
+    public const string Path = ServiceHookEvents.Path;
+    public const string SecretKey = "Agentd:" + ServiceHookEvents.SecretKey;
     public const int MaxBodyBytes = 512 * 1024;
     public const string RateLimitPolicy = "azure-devops-hook";
     public const int PermitsPerMinute = 120;
@@ -34,7 +38,7 @@ public static partial class AzureDevOpsHookEndpoint
     public static IEndpointConventionBuilder MapAzureDevOpsHook(this IEndpointRouteBuilder endpoints) =>
         endpoints.MapPost(Path, async (HttpContext http, IConfiguration configuration, PollWake wake, ILoggerFactory loggers) =>
         {
-            if (configuration[SecretKey] is not { Length: > 0 } secret)
+            if ((configuration[SecretKey] is { Length: > 0 } configured ? configured : http.RequestServices.GetService<ISecrets>()?.TryGet(ServiceHookEvents.SecretKey)) is not { Length: > 0 } secret)
             {
                 return Results.NotFound();   // hooks aren't set up
             }
@@ -81,13 +85,10 @@ public static partial class AzureDevOpsHookEndpoint
         .ExcludeFromDescription();
 
     /// <summary>The poll an event type wakes; null for events agentd doesn't act on.</summary>
-    internal static PollTarget? Target(string eventType) => eventType switch
-    {
-        "git.pullrequest.created" or "git.pullrequest.updated" or "git.pullrequest.merged"
-            or "ms.vss-code.git-pullrequest-comment-event" or "build.complete" => PollTarget.PullRequests,
-        "workitem.created" or "workitem.updated" or "workitem.commented" => PollTarget.WorkItems,
-        _ => null,
-    };
+    internal static PollTarget? Target(string eventType) =>
+        ServiceHookEvents.PullRequests.Contains(eventType, StringComparer.Ordinal) ? PollTarget.PullRequests
+        : ServiceHookEvents.WorkItems.Contains(eventType, StringComparer.Ordinal) ? PollTarget.WorkItems
+        : null;
 
     /// <summary>The payload's <c>eventType</c>; empty when it isn't a JSON object with one.</summary>
     internal static string EventType(ReadOnlySpan<byte> json)

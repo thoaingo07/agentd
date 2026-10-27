@@ -2359,6 +2359,75 @@
         }
       }
     },
+    "/api/settings/service-hooks": {
+      "get": {
+        "tags": [
+          "Agentd.Host"
+        ],
+        "operationId": "GetServiceHookSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceHookStepVm"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/service-hooks/connect": {
+      "post": {
+        "tags": [
+          "Agentd.Host"
+        ],
+        "operationId": "ConnectServiceHooks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ConnectServiceHooksRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceHookProjectVm"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings/restart": {
       "get": {
         "tags": [
@@ -5851,6 +5920,21 @@
           }
         },
         "description": "Read-only settings. Explicit fields only: tokens, keys and secrets have no way in."
+      },
+      "ConnectServiceHooksRequest": {
+        "required": [
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "agentd\u0027s public https address (or the full hook URL)."
+          }
+        }
       },
       "ConversationEntryVm": {
         "required": [
@@ -9398,6 +9482,68 @@
             "description": "\u0060pr\u0060 (a PR\u0027s review: post it there) or \u0060text\u0060 (copy it)."
           }
         }
+      },
+      "ServiceHookProjectVm": {
+        "required": [
+          "organization",
+          "project",
+          "subscriptions",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "organization": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "subscriptions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "One project after Connect: the subscriptions made, or why none were."
+      },
+      "ServiceHookStepVm": {
+        "required": [
+          "url",
+          "suggestedUrl",
+          "secret",
+          "lastHookAt"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "suggestedUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "secret": {
+            "$ref": "#/components/schemas/SecretStatusVm"
+          },
+          "lastHookAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "description": "Settings \u2192 Service hooks: where Azure DevOps posts, the secret\u0027s status (never its value), and the last hook since the start."
       },
       "SessionRecheck": {
         "required": [

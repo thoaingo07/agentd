@@ -359,9 +359,9 @@ The daemon keeps listening on `127.0.0.1` only, and `cloudflared` on the same se
 
 4. **Azure DevOps service hooks (optional):** publish `/hooks/azure-devops` in the tunnel too, and add a second Access
    application for `agentd.<your domain>/hooks/azure-devops` with a **Bypass** policy (Everyone), since Azure DevOps can't
-   sign in to Access. Only that path is bypassed. agentd checks the hook's own secret (`agentd secrets set
-   AzureDevOps:WebhookSecret`), and a hook only makes agentd poll sooner
-   ([pr-reviewer-and-monitor.md §2.1](pr-reviewer-and-monitor.md)).
+   sign in to Access. Only that path is bypassed. Then Settings → Service hooks → **Connect service hooks** with
+   `https://agentd.<your domain>`: agentd makes the hook's secret and the subscriptions in each project. A hook only makes
+   agentd poll sooner ([pr-reviewer-and-monitor.md §2.1](pr-reviewer-and-monitor.md)).
 
 **Never point a tunnel or reverse proxy at the daemon in Mode `None`.** Every proxied request
 arrives from `127.0.0.1`. That's why Mode `None` rejects requests carrying forwarding headers

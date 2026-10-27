@@ -2,6 +2,8 @@ using System.Net;
 using System.Text;
 using Agentd.Application.Events;
 using Agentd.Application.Jobs;
+using Agentd.Application.Ports;
+using Agentd.Application.Setup;
 using Agentd.Bff.Endpoints;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -57,6 +59,19 @@ public sealed class AzureDevOpsHookTests
     }
 
     [TestMethod]
+    public async Task A_secret_Settings_stored_works_without_a_restart()
+    {
+        var wake = new PollWake(TimeSpan.Zero);
+        await using var app = await StartAsync(wake, secret: null, stored: Secret);
+        using var client = app.GetTestClient();
+
+        using var response = await PostAsync(client, """{"eventType":"workitem.updated"}""", Basic("agentd", Secret));
+
+        Assert.AreEqual(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.IsTrue(await Woken(wake, PollTarget.WorkItems));
+    }
+
+    [TestMethod]
     public async Task Big_bodies_are_refused()
     {
         await using var app = await StartAsync(new PollWake(TimeSpan.Zero), Secret);
@@ -92,6 +107,17 @@ public sealed class AzureDevOpsHookTests
         Assert.IsFalse(AzureDevOpsHookEndpoint.Authorized("Bearer " + Secret, Secret));
     }
 
+    private sealed class StoredSecret(string value) : ISecrets
+    {
+        public SecretStatus Status(string key) => new(key == ServiceHookEvents.SecretKey);
+
+        public string? TryGet(string key) => key == ServiceHookEvents.SecretKey ? value : null;
+
+        public void Store(string key, string value, string by) => throw new NotSupportedException();
+
+        public bool Remove(string key) => throw new NotSupportedException();
+    }
+
     private static string Basic(string user, string password) =>
         "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{password}"));
 
@@ -116,13 +142,18 @@ public sealed class AzureDevOpsHookTests
         return await client.SendAsync(request);
     }
 
-    private static async Task<WebApplication> StartAsync(PollWake wake, string? secret)
+    private static async Task<WebApplication> StartAsync(PollWake wake, string? secret, string? stored = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [AzureDevOpsHookEndpoint.SecretKey] = secret });
         builder.Services.AddBff();
         builder.Services.AddSingleton(wake);
+        if (stored is not null)
+        {
+            builder.Services.AddSingleton<ISecrets>(new StoredSecret(stored));
+        }
+
         builder.Services.AddSingleton<ILiveEvents>(new EventHub(NullLogger<EventHub>.Instance));
         var app = builder.Build();
         app.UseRouting();
