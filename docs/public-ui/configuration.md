@@ -79,7 +79,7 @@ agentd secrets list
 | `AzureDevOps:ClientSecret` | Azure DevOps with `"Auth": "ServicePrincipal"` (with `TenantId` and `ClientId` in `agentd.json`; set from Settings → Azure DevOps) |
 | `AzureDevOps:Organizations:<org>:ClientSecret` · `…:Pat` | an organization's own sign-in (above); in Key Vault `AzureDevOps--Organizations--<org>--ClientSecret` |
 | `AzureDevOps:Organizations:<org>:Reviewer:ClientSecret` | the organization's reviewer account (a service principal, with `Reviewer:TenantId` and `Reviewer:ClientId` in `agentd.json`): agentd reviews the PRs it's added to ([review-sessions.md §11](../architect/review-sessions.md)) |
-| `AzureDevOps:WebhookSecret` | Azure DevOps service hooks: the Basic auth password they send to `/hooks/azure-devops`, so agentd reacts to PR and work item changes without waiting for its next poll ([deployment.md §7.1](../architect/deployment.md)); unset: polling only |
+| `AzureDevOps:WebhookSecret` | Azure DevOps service hooks: the Basic auth password they send to `/hooks/azure-devops`, so agentd reacts to PR and work item changes without waiting for its next poll ([deployment.md §7.1](../architect/deployment.md)); Settings → Service hooks makes it; unset: polling only |
 | `Claude:OAuthToken` | a token from `claude setup-token`, instead of logging in on the server |
 | `Messaging:Providers:Discord:BotToken` | the Discord bot |
 | `ConnectionStrings:agentd` | the PostgreSQL connection string (it holds the password) |

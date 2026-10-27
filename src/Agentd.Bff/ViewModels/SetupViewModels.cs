@@ -147,3 +147,19 @@ public sealed record ModelsStepVm(IReadOnlyList<ProfileVm> Profiles, IReadOnlyLi
             [.. m.Steps.Select(s => new StepModelVm(s.Step, s.Model, s.Effort, s.Profile))]);
     }
 }
+
+/// <summary>Settings → Service hooks: where Azure DevOps posts, the secret's status (never its value), and the last hook since the start.</summary>
+public sealed record ServiceHookStepVm(string? Url, string? SuggestedUrl, SecretStatusVm Secret, DateTimeOffset? LastHookAt)
+{
+    public static ServiceHookStepVm From(Application.Setup.ServiceHookStep s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        return new(s.Url, s.SuggestedUrl, SecretStatusVm.From(s.Secret), s.LastHookAt);
+    }
+}
+
+/// <summary>One project after Connect: the subscriptions made, or why none were.</summary>
+public sealed record ServiceHookProjectVm(string Organization, string Project, int Subscriptions, string? Error);
+
+/// <param name="Url">agentd's public https address (or the full hook URL).</param>
+public sealed record ConnectServiceHooksRequest(string? Url);

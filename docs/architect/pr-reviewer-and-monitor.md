@@ -171,8 +171,14 @@ sooner when Azure DevOps can reach the daemon:
 - Passes stay at least 10 s apart and a burst of hooks adds one pass; the work item poll ignores hooks while it backs off.
   Polling keeps running at its usual interval, so a missed hook only costs time.
 - The route in: Cloudflare Tunnel with an Access **bypass** for `/hooks/azure-devops` only
-  ([deployment.md §7.1](deployment.md)). The subscriptions (one per project and event) are created by agentd through the
-  service hooks API (W2, next).
+  ([deployment.md §7.1](deployment.md)).
+- **The subscriptions** (W2): Settings → Service hooks → **Connect** (`ServiceHookSettings`) saves the hook URL
+  (`Agentd:AzureDevOps:WebhookUrl`, the public origin + `/hooks/azure-devops`), makes the secret once (32 random bytes, in
+  the secret store, so the endpoint takes it without a restart), and for each project replaces the web hook subscriptions
+  that post to that URL with one per event (`IServiceHookSubscriptions`, `_apis/hooks/subscriptions`, agentd's own sign-in,
+  minimal resource details). Projects with a registered repository get the pull request events, projects agentd picks up
+  work items in get the work item events. A project that refuses (no "Edit subscriptions") is reported and doesn't stop
+  the others. Pressing Connect again repairs them; other subscriptions are never touched.
 
 | Signal | ADO source | Default reaction |
 |---|---|---|
