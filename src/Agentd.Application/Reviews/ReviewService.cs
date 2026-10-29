@@ -38,7 +38,7 @@ public sealed partial class ReviewService(
     public const int MaxConcurrentReviews = 2;
 
     /// <summary>How many open threads go into the first prompt (the agent reads the rest itself); work items: <see cref="ReviewWorkItems.MaxLinked"/>.</summary>
-    public const int MaxOpenThreads = 20;
+    public const int MaxOpenThreads = PullRequestReviewContext.MaxOpenThreads;
 
     private readonly ConcurrentDictionary<long, Turns> _queues = new();
     private readonly ConcurrentDictionary<long, byte> _resumed = new();
@@ -121,10 +121,11 @@ public sealed partial class ReviewService(
             + (focus is null ? string.Empty : $" Focus on: {focus}.")
             + (instructions is null ? string.Empty : $"\n\nInstructions from {author}: {instructions}")
             + (page ? ReviewSessionReviewer.GuideAsk + " The guide goes to the review's page, not this thread." : string.Empty)
-            + (string.IsNullOrWhiteSpace(details.Description) ? string.Empty : $"\n\nPR description:\n{Clip(details.Description, 3000)}")
+            + PullRequestReviewContext.Description(details.Description)
             + await WorkItemContextAsync(repo, details, ct).ConfigureAwait(false)
-            + await OpenThreadsContextAsync(repo, details.Id, ct).ConfigureAwait(false)
-            + RepositoryConventions.ForReview(await new RepositoryConventions(worktrees).ReadAsync(repo, details.TargetBranch, ct).ConfigureAwait(false))
+            + await PullRequestReviewContext.OpenThreadsAsync(pullRequests, repo, details.Id, ct).ConfigureAwait(false)
+            + RepositoryConventions.ForReview(await new RepositoryConventions(worktrees).ReadAsync(repo, details.TargetBranch, ct,
+                await PullRequestReviewContext.ChangedFilesAsync(worktrees, repo, $"origin/{details.TargetBranch}", details.SourceCommit, ct).ConfigureAwait(false)).ConfigureAwait(false))
             + await ReviewRubric.ForReviewAsync(worktrees, repo, details.TargetBranch, ct).ConfigureAwait(false);
 
     /// <summary>
@@ -234,28 +235,6 @@ public sealed partial class ReviewService(
     /// <summary>The linked work items (a task's parent user story too): what the PR is supposed to do.</summary>
     private Task<string> WorkItemContextAsync(Repository repo, PullRequestDetails pr, CancellationToken ct) =>
         new ReviewWorkItems(workItems).ContextAsync(repo.AzureDevOps.Organization, pr.WorkItems ?? [], ct);
-
-    /// <summary>What reviewers already said (open human threads), so the agent doesn't repeat it.</summary>
-    private async Task<string> OpenThreadsContextAsync(Repository repo, int id, CancellationToken ct)
-    {
-        try
-        {
-            var open = (await pullRequests.ListCommentsAsync(repo, id, ct).ConfigureAwait(false)).Where(c => c.IsOpen).ToList();
-            if (open.Count == 0)
-            {
-                return "\n\nOpen PR comment threads: none.";
-            }
-
-            var lines = open.Take(MaxOpenThreads).Select(c =>
-                $"- {c.Author}{(c.FilePath is null ? string.Empty : $" on {c.FilePath.TrimStart('/')}{(c.Line is { } l ? $":{l}" : string.Empty)}")}: {Clip(c.Content, 300).ReplaceLineEndings(" ")}");
-            return "\n\nOpen PR comment threads (already raised, don't repeat them):\n" + string.Join('\n', lines)
-                + (open.Count > MaxOpenThreads ? $"\n- … and {open.Count - MaxOpenThreads} more" : string.Empty);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            return $"\n\nOpen PR comment threads: couldn't be read ({ex.Message}).";
-        }
-    }
 
     private static string Clip(string text, int max)
     {

@@ -87,7 +87,10 @@ public sealed partial class ReviewSessionReviewer(
             var worktree = await worktrees.CheckoutCommitAsync(repo, $"review-session-{id}", head, cancellationToken).ConfigureAwait(false);
             await store.PinAsync(id, baseCommit, head, worktree, cancellationToken).ConfigureAwait(false);
             var changed = (await worktrees.DiffCommitsAsync(repo, baseCommit, head, 0, cancellationToken).ConfigureAwait(false)).Files;   // the names only
-            var context = await WorkItemContextAsync(session, repo, cancellationToken).ConfigureAwait(false)
+            var pr = session is { PullRequestId: { } prId } && pullRequests is not null ? await pullRequests.GetAsync(repo, prId, cancellationToken).ConfigureAwait(false) : null;
+            var context = (pr is null ? string.Empty : PullRequestReviewContext.Description(pr.Description))
+                + await WorkItemContextAsync(session, repo, pr, cancellationToken).ConfigureAwait(false)
+                + (pr is null ? string.Empty : await PullRequestReviewContext.OpenThreadsAsync(pullRequests!, repo, pr.Id, cancellationToken).ConfigureAwait(false))
                 + RepositoryConventions.ForReview(await new RepositoryConventions(worktrees).ReadAsync(repo, baseCommit, cancellationToken, changed).ConfigureAwait(false))
                 + await ReviewRubric.ForReviewAsync(worktrees, repo, baseCommit, cancellationToken).ConfigureAwait(false);
             var reply = await ArtifactTurn.RunAsync(agent, tokens, ArtifactSources.ReviewSession, id, new BrainstormTurn(id, worktree, Guid.NewGuid(), false, Prompt(session, repo.Name.Value, context), session.Model, session.Effort, ThreadTurnKind.ReviewSession, Profile: session.Profile),
@@ -140,16 +143,14 @@ public sealed partial class ReviewSessionReviewer(
     /// What the change is supposed to do: a PR's linked work items, or the one its branch names (<c>ai/5617-…</c>), with a
     /// task's parent user story. Nothing for two commits.
     /// </summary>
-    private async Task<string> WorkItemContextAsync(ReviewSession session, Domain.Repositories.Repository repo, CancellationToken ct)
+    private async Task<string> WorkItemContextAsync(ReviewSession session, Domain.Repositories.Repository repo, PullRequestDetails? pr, CancellationToken ct)
     {
         if (session.Target is not (ReviewTargets.PullRequest or ReviewTargets.Branch))
         {
             return string.Empty;
         }
 
-        var linked = session is { PullRequestId: { } pr } && pullRequests is not null
-            ? (await pullRequests.GetAsync(repo, pr, ct).ConfigureAwait(false))?.WorkItems ?? []
-            : [];
+        var linked = pr?.WorkItems ?? [];
         return await new ReviewWorkItems(workItems).ContextAsync(repo.AzureDevOps.Organization, linked.Count > 0 ? linked : ReviewWorkItems.FromBranch(session.HeadRef), ct).ConfigureAwait(false);
     }
 
@@ -162,11 +163,15 @@ public sealed partial class ReviewSessionReviewer(
             ReviewTargets.Branch => $"the branch `{s.HeadRef}` against `{s.BaseRef}` (not a pull request)",
             _ => $"the commits from `{s.BaseRef}` to `{s.HeadRef}` (not a pull request)",
         };
-        return string.Create(CultureInfo.InvariantCulture,
-            $"Review {what} in {repository}, requested by {s.CreatedBy} on agentd's review page. Your checkout is the head, {s.HeadCommit}. ") +
+        var asReviewer = s.CreatedBy == ReviewOnRequest.CreatedBy;
+        return string.Create(CultureInfo.InvariantCulture, $"Review {what} in {repository}, ") +
+            (asReviewer ? "requested by adding agentd's reviewer account to the PR as a reviewer. " : $"requested by {s.CreatedBy} on agentd's review page. ") +
+            $"Your checkout is the head, {s.HeadCommit}. " +
             $"The change is exactly `git diff {s.BaseCommit} {s.HeadCommit}` (and `git log {s.BaseCommit}..{s.HeadCommit}`): review that, not later commits on the base. " +
-            "There are no PR threads to read here. " +
-            "End with the review-findings block as usual; the developer keeps, edits or drops each finding on the page." +
+            (s.Target == ReviewTargets.PullRequest ? string.Empty : "There are no PR threads to read here. ") +
+            (asReviewer
+                ? "End with the review-findings block as usual; each finding is posted to the PR as its own thread."
+                : "End with the review-findings block as usual; the developer keeps, edits or drops each finding on the page.") +
             GuideAsk +
             (s.Focus is { Length: > 0 } focus ? $" Focus on: {focus}." : string.Empty) +
             (s.Instructions is { Length: > 0 } instructions ? $"\n\nInstructions from {s.CreatedBy}: {instructions}" : string.Empty) +

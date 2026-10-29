@@ -312,6 +312,9 @@ public sealed class ReviewServiceTests
         await h.Store.AddMessageAsync(id, "in", "tngo", "still running?", default);
         h.Agent.Replies.Enqueue(Findings);
         h.Worktrees.FileTexts["AGENTS.md"] = "Probes must use /healthz.";
+        h.Worktrees.FileTexts["src/AGENTS.md"] = "Handlers stay thin.";
+        h.Worktrees.Files.AddRange(["AGENTS.md", "src/AGENTS.md"]);
+        h.Worktrees.MergeBases[("origin/develop", "abc1234")] = "m9";
 
         await h.Service.ResumeAsync(default);
         await h.WaitForSentAsync(2);
@@ -323,6 +326,7 @@ public sealed class ReviewServiceTests
         StringAssert.Contains(turn.Prompt, "Instructions from tngo: check the helm probes");
         StringAssert.Contains(turn.Prompt, "Focus on: security");
         StringAssert.Contains(turn.Prompt, "<repository-rules>\nProbes must use /healthz.\n</repository-rules>");
+        StringAssert.Contains(turn.Prompt, "<folder-rules file=\"src/AGENTS.md\">\nHandlers stay thin.\n</folder-rules>", "the folder of the changed src/A.cs, as a review session reads it");
         Assert.AreEqual("AGENTS.md", h.Worktrees.Reads[0].Path);
         Assert.IsTrue(h.Worktrees.Reads.All(r => r.Reference == "develop"), "the rules and review rules of the target branch");
         StringAssert.Contains(h.Chat.SentText[0], "agentd restarted while I was reviewing");
