@@ -131,7 +131,7 @@ public static class PostedRechecks
                     await pullRequests.ReplyAsync(repo, pullRequestId, main, recheck.Answer.Trim(), ct).ConfigureAwait(false);
                 }
 
-                await pullRequests.UpdateThreadTextAsync(repo, pullRequestId, main, ReviewFindings.MainMessage(result, head, rechecks), ct).ConfigureAwait(false);
+                await pullRequests.UpdateThreadTextAsync(repo, pullRequestId, main, ReviewFindings.MainMessage(result, head, rechecks, ReviewFindings.PullRequestUrl(repo.AzureDevOps, pullRequestId)), ct).ConfigureAwait(false);
                 var (before, now) = (ReviewFindings.AllResolved(posted), ReviewFindings.AllResolved(result));
                 if (before != now)
                 {

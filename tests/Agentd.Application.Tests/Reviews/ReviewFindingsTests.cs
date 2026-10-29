@@ -86,10 +86,25 @@ public sealed class ReviewFindingsTests
         var text = ReviewFindings.MainMessage(result, "b7e9f01c2d");
 
         StringAssert.StartsWith(text, "**Review** · 3 finding(s): 1 open, 1 fixed · checked at b7e9f01");
-        StringAssert.Contains(text, "| ✅ | Readiness never fails | `src/Api/Health.cs:42` |");
-        StringAssert.Contains(text, "| 🟠 | Health checks run on every request |  |");
-        StringAssert.Contains(text, "| ⚪ | Old \\| idea |  |", "a pipe can't break the table");
+        StringAssert.Contains(text, "| ✅ | Readiness never fails | `src/Api/Health.cs:42` | Return Unhealthy on failure. |");
+        StringAssert.Contains(text, "| 🟠 | Health checks run on every request |  |  |");
+        StringAssert.Contains(text, "| ⚪ | Old \\| idea |  |  |", "a pipe can't break the table");
         StringAssert.Contains(text, "agentd checks again after every push");
+    }
+
+    [TestMethod]
+    public void On_the_pr_each_file_links_to_its_thread_and_a_long_fix_is_cut_for_the_table()
+    {
+        var finding = ReviewFindings.Extract(Valid).Result!.Findings[0] with { Thread = 20642, Suggestion = string.Join(' ', Enumerable.Repeat("Quote the table name.", 12)) };
+        var pr = ReviewFindings.PullRequestUrl(new Agentd.Domain.Repositories.AzureDevOpsRepo("ermsystem", "Portal", "sys min"), 4032);
+
+        var text = ReviewFindings.MainMessage(new ReviewResult("s", [finding with { Status = ReviewFindings.Open }]), "b7e9f01", pullRequest: pr);
+
+        Assert.AreEqual("https://dev.azure.com/ermsystem/Portal/_git/sys%20min/pullrequest/4032", pr.AbsoluteUri);
+        StringAssert.Contains(text, "| [`src/Api/Health.cs:42`](https://dev.azure.com/ermsystem/Portal/_git/sys%20min/pullrequest/4032?_a=files&path=%2Fsrc%2FApi%2FHealth.cs&discussionId=20642) |");
+        var fix = text.Split('\n').Single(l => l.StartsWith("| 🔴", StringComparison.Ordinal)).Split(" | ")[3];
+        StringAssert.EndsWith(fix, "… |");
+        Assert.IsLessThanOrEqualTo(165, fix.Length, "the thread has the whole fix");
     }
 
     [TestMethod]

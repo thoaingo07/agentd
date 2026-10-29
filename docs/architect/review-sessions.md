@@ -266,6 +266,10 @@ Who may start one: anyone signed in to the web UI (or allowed in chat), for regi
 The text sent is the same everywhere: the kept and edited findings (worst first, with file:line and the fix), then
 the comments, each with its location.
 
+**The main message on the PR** lists each finding in a table: its status, the title, `file:line` linked to the finding's
+thread in the PR's Files tab (`…/pullrequest/{id}?_a=files&path=…&discussionId={thread}`), and **What to do**, the fix
+cut to one cell (the thread has all of it). Added 2026-10-29.
+
 **Resolving on the PR** (added 2026-10-14): a post with no findings resolves its main message as it's posted (status
 Fixed, "Resolved" in Azure DevOps; your comments stay active). A chat `!review`'s re-check resolves each fixed or
 closed finding's thread, and once none is open it adds "all resolved ✅" to the main message and resolves it too; a

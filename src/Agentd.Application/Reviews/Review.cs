@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Agentd.Application.Ideas;
 using Agentd.Domain.Messaging;
+using Agentd.Domain.Repositories;
 
 namespace Agentd.Application.Reviews;
 
@@ -265,7 +266,8 @@ public static partial class ReviewFindings
     /// <param name="result">The posted findings.</param>
     /// <param name="checkedAt">The commit the statuses are about.</param>
     /// <param name="rechecks">agentd re-checks after pushes (<c>!review</c>); a review page's post doesn't.</param>
-    public static string MainMessage(ReviewResult result, string? checkedAt, bool rechecks = true)
+    /// <param name="pullRequest">The PR's web page (<see cref="PullRequestUrl"/>): each finding's file links to its thread in the PR's Files tab.</param>
+    public static string MainMessage(ReviewResult result, string? checkedAt, bool rechecks = true, Uri? pullRequest = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         var open = result.Findings.Count(f => (f.Status ?? Open) == Open);
@@ -278,8 +280,8 @@ public static partial class ReviewFindings
         };
         if (result.Findings.Count > 0)
         {
-            lines.AddRange([string.Empty, "| | Finding | Where |", "|---|---|---|"]);
-            lines.AddRange(result.Findings.Select(f => $"| {Mark(f)} | {Cell(f.Title)} | {Where(f, string.Empty)} |"));
+            lines.AddRange([string.Empty, "| | Finding | Where | What to do |", "|---|---|---|---|"]);
+            lines.AddRange(result.Findings.Select(f => $"| {Mark(f)} | {Cell(f.Title)} | {Link(f, pullRequest)} | {Cell(Short(f.Suggestion))} |"));
         }
 
         if (result.Findings.Count > 0)
@@ -346,6 +348,41 @@ public static partial class ReviewFindings
 
     private static string Where(ReviewFinding f, string prefix) =>
         f.File is null ? string.Empty : $"{prefix}`{f.File}{(f.Line is { } l ? $":{l}" : string.Empty)}`";
+
+    /// <summary>The PR's web page, <c>https://dev.azure.com/{org}/{project}/_git/{repo}/pullrequest/{id}</c>.</summary>
+    public static Uri PullRequestUrl(AzureDevOpsRepo repo, int pullRequestId)
+    {
+        ArgumentNullException.ThrowIfNull(repo);
+        return new($"https://dev.azure.com/{Uri.EscapeDataString(repo.Organization)}/{Uri.EscapeDataString(repo.Project)}/_git/{Uri.EscapeDataString(repo.Name)}/pullrequest/{pullRequestId}");
+    }
+
+    /// <summary>The finding's <c>file:line</c>, linked to its file (and thread, once posted) in the PR's Files tab.</summary>
+    private static string Link(ReviewFinding f, Uri? pullRequest)
+    {
+        var where = Where(f, string.Empty);
+        if (pullRequest is null || f.File is null || where.Length == 0)
+        {
+            return where;
+        }
+
+        var path = Uri.EscapeDataString("/" + f.File.TrimStart('/'));
+        return $"[{where}]({pullRequest.AbsoluteUri}?_a=files&path={path}{(f.Thread is { } t ? $"&discussionId={t}" : string.Empty)})";
+    }
+
+    /// <summary>The fix, cut to one table cell's worth; the finding's thread has all of it.</summary>
+    private static string Short(string? suggestion)
+    {
+        var text = suggestion?.ReplaceLineEndings(" ").Trim() ?? string.Empty;
+        if (text.Length <= MaxFixInTable)
+        {
+            return text;
+        }
+
+        var space = text.LastIndexOf(' ', MaxFixInTable - 1);
+        return text[..(space > 40 ? space : MaxFixInTable - 1)].TrimEnd() + "…";
+    }
+
+    private const int MaxFixInTable = 160;
 
     private static string Cell(string text) => text.ReplaceLineEndings(" ").Replace("|", "\\|", StringComparison.Ordinal).Trim();
 
