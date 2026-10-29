@@ -106,7 +106,7 @@ public sealed class ReviewSessionSend(
 
                 // Findings to fix are re-checked after each push (ReviewSessionRechecker) when the Send is kept.
                 var main = await pullRequests.CreateThreadAsync(repo, pr, ReviewFindings.MainMessage(new ReviewResult(session.Summary ?? string.Empty, posted), session.HeadCommit,
-                    rechecks: posts is not null), null, null, ct).ConfigureAwait(false);
+                    rechecks: posts is not null, ReviewFindings.PullRequestUrl(repo.AzureDevOps, pr)), null, null, ct).ConfigureAwait(false);
                 mainThread = main;
                 threads++;
                 if (posted.Count == 0)
