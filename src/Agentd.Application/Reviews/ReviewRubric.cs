@@ -78,7 +78,8 @@ public static class ReviewRubric
         "area is correctness, security, performance, reliability, tests or conventions; severity is blocker, major or minor; " +
         "confidence is high, medium or low. file is relative to the repository root and line is on the change's side; omit both for " +
         "a finding about the whole change. Omit rule unless the finding breaks a stated rule. At most 15 findings, blockers first. " +
-        "An empty list is right when there's nothing to report.";
+        "An empty list is right when there's nothing to report. Write detail and suggestion in Markdown: code identifiers, file paths, " +
+        "commands and config keys in `backticks`, and code of more than one line in a fenced block with its language (\\n for line breaks).";
 
     /// <summary>
     /// The repository's review rules at <paramref name="reference"/> (the target branch or its commit), as a prompt section; empty

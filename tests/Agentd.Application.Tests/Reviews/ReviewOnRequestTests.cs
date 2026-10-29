@@ -62,11 +62,13 @@ public sealed class ReviewOnRequestTests
         Assert.AreEqual(PullRequestThreadStatus.Fixed, _t.PullRequests.ThreadStatus[101], "the notice is resolved once the review is posted");
         Assert.IsTrue(_t.PullRequests.ThreadsAs.All(a => a == s_asReviewer), "every thread as the reviewer account");
         Assert.AreEqual((3944, s_reviewer, PullRequestVote.WaitingForAuthor), _t.PullRequests.Votes.Single());
+        Assert.AreEqual((3944, PullRequestReviewState.Failed, "2 open finding(s)"), _t.PullRequests.Statuses.Select(x => (x.Pr, x.State, x.Description)).Single(), "the agentd/review status a policy can require");
+        Assert.IsNotNull(_t.PullRequests.Statuses.Single().Head, "on the reviewed push");
         Assert.IsTrue(_posts.Rows.ContainsKey(session.Id), "kept for re-checks after pushes");
     }
 
     [TestMethod]
-    public async Task A_clean_review_votes_nothing_and_a_pr_already_reviewed_or_a_draft_or_unknown_repository_isnt_reviewed_again()
+    public async Task A_clean_review_approves_and_a_pr_already_reviewed_or_a_draft_or_unknown_repository_isnt_reviewed_again()
     {
         _agent.Reply = Clean;
         Request(50, draft: true);
@@ -76,7 +78,8 @@ public sealed class ReviewOnRequestTests
         await PassAsync();
 
         Assert.HasCount(1, _store.Sessions, "once, for the registered repository's PR that isn't a draft");
-        Assert.AreEqual(PullRequestVote.None, _t.PullRequests.Votes.Single().Vote, "it never approves");
+        Assert.AreEqual(PullRequestVote.Approved, _t.PullRequests.Votes.Single().Vote, "nothing found: approved");
+        Assert.AreEqual((PullRequestReviewState.Succeeded, "No open findings"), _t.PullRequests.Statuses.Select(x => (x.State, x.Description)).Single());
         Assert.HasCount(1, _posts.Rows, "a clean review is kept too: the new commits are reviewed");
         Assert.HasCount(1, _agent.Turns);
     }

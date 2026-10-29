@@ -143,7 +143,7 @@ public sealed partial class ReviewSessionRechecker(
             return;
         }
 
-        // The reviewer account's reviews are updated as it, and its vote follows the open blockers (review-sessions.md §11).
+        // The reviewer account's reviews are updated as it, and its vote and status follow the open findings (review-sessions.md §11).
         var asReviewer = session.CreatedBy == ReviewOnRequest.CreatedBy && reviewer is not null;
         var person = asReviewer || onBehalf is null || actor is null ? null : await onBehalf.ForWebLoginAsync(session.CreatedBy, ct).ConfigureAwait(false);
         (ReviewResult Result, int Added) applied;
@@ -157,7 +157,7 @@ public sealed partial class ReviewSessionRechecker(
         if (asReviewer && accounts is not null)
         {
             var who = await accounts.WhoAsync(repo.AzureDevOps.Organization, ct).ConfigureAwait(false);
-            await ReviewOnRequest.VoteAsync(pullRequests, reviewer!, repo, post.PullRequestId, who.Id, applied.Result.Findings, ct).ConfigureAwait(false);
+            await ReviewOnRequest.VoteAsync(pullRequests, reviewer!, repo, post.PullRequestId, who.Id, head, applied.Result.Findings, ct).ConfigureAwait(false);
         }
     }
 

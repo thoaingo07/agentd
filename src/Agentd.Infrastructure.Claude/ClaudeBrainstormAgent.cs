@@ -53,6 +53,8 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
         "already raised in the open comment threads.\n\n" +
         "Findings: when you have them, and again whenever they change, end your message with a fenced block:\n" +
         ReviewRubric.Format + "\n\n" +
+        "Write Markdown: put code identifiers, file paths (`path:line`), commands, config keys and values in `backticks`, and code " +
+        "of more than one line in a fenced block with its language.\n\n" +
         "Outside the block keep replies short (under ~150 words). In follow-ups, answer the developer's questions; if they convince you " +
         "a finding is wrong, or ask you to change the list, send the whole revised block. Never claim you approved, posted or merged " +
         "anything: agentd posts only the findings the developer chooses.";

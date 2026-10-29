@@ -53,7 +53,8 @@ are removed. The only exception is the Claude token, which Claude itself needs. 
 - **One command at a time:** a single shell command may run for at most `Claude:CommandTimeout` (10 minutes), then
   it's stopped. The agent is told and can try another way.
 - **Branch:** each job works on its own branch (`ai/<work item>-…`) in its own worktree. agentd pushes that branch
-  and opens the PR. It **never approves, votes on, or merges** PRs: people do.
+  and opens the PR. It **never approves, votes on, or merges** its own PRs: people do. Only the reviewer account you add
+  to a PR votes (waiting for the author while a finding is open, approved once none is), and it never merges.
 - **After the merge:** the thread stays open for questions, but only for talk. No more code changes or PRs
   ([Jobs](jobs.md)).
 - **Who can talk to it:** only people listed in `Users` (unless `AllowEveryone` is on). Messages from anyone else are

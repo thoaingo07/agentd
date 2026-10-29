@@ -58,9 +58,9 @@ public sealed class ReviewSessionRecheckerTests
         StringAssert.Contains(turn.Prompt, "last checked at h1");
         StringAssert.Contains(turn.Prompt, "Large tables.", "a fresh session gets each finding's text");
         Assert.AreEqual(("review-session-" + id, "h2aaaaaa"), _t.Worktrees.CheckedOutCommits.Last());
-        Assert.AreEqual((101, "✅ Fixed in h2aaaaa."), (_t.PullRequests.Replies[0].Thread, _t.PullRequests.Replies[0].Text));
+        Assert.AreEqual((101, "✅ Fixed in `h2aaaaa`. Thanks for sorting it out!"), (_t.PullRequests.Replies[0].Thread, _t.PullRequests.Replies[0].Text));
         Assert.AreEqual(PullRequestThreadStatus.Fixed, _t.PullRequests.ThreadStatus[101]);
-        Assert.AreEqual((102, "Still open in h2aaaaa: the migration still has no down script."), (_t.PullRequests.Replies[1].Thread, _t.PullRequests.Replies[1].Text));
+        Assert.AreEqual((102, "Still open in `h2aaaaa`: the migration still has no down script."), (_t.PullRequests.Replies[1].Thread, _t.PullRequests.Replies[1].Text));
         StringAssert.StartsWith(_t.PullRequests.Threads.Last().Text, "🟠 **Chunk size read per row**", "a new problem gets its thread");
         Assert.AreEqual(s_dev, _t.PullRequests.ThreadsAs.Last(), "under the reviewer's own name");
         StringAssert.StartsWith(_t.PullRequests.Edited[104], "**Review** · 3 finding(s): 2 open, 1 fixed · checked at h2aaaaa");
@@ -131,7 +131,7 @@ public sealed class ReviewSessionRecheckerTests
     }
 
     [TestMethod]
-    public async Task The_reviewer_accounts_review_is_rechecked_as_it_once_a_push_settles_and_its_vote_follows_the_open_blockers()
+    public async Task The_reviewer_accounts_review_is_rechecked_as_it_once_a_push_settles_and_its_vote_follows_the_open_findings()
     {
         var id = await ReviewerSentAsync();
         Push("h2aaaaaa");
@@ -170,6 +170,8 @@ public sealed class ReviewSessionRecheckerTests
         Assert.IsTrue(ReviewFindings.AllResolved(_posts.Rows[id].Posted));
         var main = _posts.Rows[id].Posted.MainThread!.Value;
         Assert.AreEqual(PullRequestThreadStatus.Fixed, _t.PullRequests.ThreadStatus[main]);
+        Assert.AreEqual(PullRequestVote.Approved, _t.PullRequests.Votes.Last().Vote, "everything fixed: approved");
+        Assert.AreEqual(("h2aaaaaa", PullRequestReviewState.Succeeded), (_t.PullRequests.Statuses.Last().Head, _t.PullRequests.Statuses.Last().State));
 
         _agent.Replies.Enqueue("""
             ```review-recheck
@@ -183,7 +185,9 @@ public sealed class ReviewSessionRecheckerTests
         StringAssert.Contains(_agent.Turns[1].Prompt, "Every finding is resolved");
         Assert.HasCount(3, _posts.Rows[id].Posted.Findings);
         Assert.AreEqual(PullRequestThreadStatus.Active, _t.PullRequests.ThreadStatus[main], "a new problem reopens the main message");
-        Assert.AreEqual(PullRequestVote.WaitingForAuthor, _t.PullRequests.Votes.Last().Vote);
+        Assert.AreEqual(PullRequestVote.WaitingForAuthor, _t.PullRequests.Votes.Last().Vote, "a new finding takes the approval back");
+        var status = _t.PullRequests.Statuses.Last();
+        Assert.AreEqual(("h3bbbbbb", PullRequestReviewState.Failed, "1 open finding(s)"), (status.Head, status.State, status.Description));
     }
 
     [TestMethod]

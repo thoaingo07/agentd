@@ -200,6 +200,32 @@ public sealed class AzureDevOpsPullRequests(HttpClient http) : IPullRequestServi
             new JsonObject { ["vote"] = (int)vote }, "application/json", cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>The status a "Status check" policy names: genre <c>agentd</c>, name <c>review</c>.</summary>
+    public const string ReviewStatusGenre = "agentd";
+    public const string ReviewStatusName = "review";
+
+    public async Task SetReviewStatusAsync(Repository repository, int pullRequestId, string? head, PullRequestReviewState state, string description, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        var body = new JsonObject
+        {
+            ["state"] = state == PullRequestReviewState.Succeeded ? "succeeded" : "failed",
+            ["description"] = description,
+            ["context"] = new JsonObject { ["genre"] = ReviewStatusGenre, ["name"] = ReviewStatusName },
+        };
+        if (!string.IsNullOrWhiteSpace(head))
+        {
+            // On the reviewed push's iteration, so a policy that resets on new changes waits for the next review.
+            var iterations = await AdoHttp.GetAsync(http, $"{Base(repository)}/pullrequests/{pullRequestId}/iterations?api-version={ApiVersion}", cancellationToken).ConfigureAwait(false);
+            if ((iterations?["value"]?.AsArray() ?? []).LastOrDefault(i => string.Equals(i?["sourceRefCommit"]?["commitId"]?.GetValue<string>(), head, StringComparison.OrdinalIgnoreCase))?["id"] is { } iteration)
+            {
+                body["iterationId"] = iteration.GetValue<int>();
+            }
+        }
+
+        await SendAsync(http, HttpMethod.Post, $"{Base(repository)}/pullrequests/{pullRequestId}/statuses?api-version={ApiVersion}", body, "application/json", cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<int> CreateThreadAsync(Repository repository, int pullRequestId, string text, string? filePath, int? line, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repository);
