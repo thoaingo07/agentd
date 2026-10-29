@@ -278,6 +278,14 @@ Fixed, "Resolved" in Azure DevOps; your comments stay active). A chat `!review`'
 closed finding's thread, and once none is open it adds "all resolved ✅" to the main message and resolves it too; a
 finding open again in a later re-check sets both active again.
 
+**How a re-check answers** (added 2026-10-29): a fixed finding gets "✅ Fixed in `abc1234`." with a short, encouraging
+thank-you naming what the change got right. A push-back closes a finding only once the reviewer has validated the reason in
+the code, callers, tests or docs (a reason it can't confirm doesn't hold); it then thanks the author and says why the
+reasoning holds ("👍 …"). Otherwise the finding stays open and the reply says respectfully why, with the evidence
+(`path:line`, the code) and what would resolve it. Findings and replies are Markdown: identifiers, paths, commands and
+config keys in backticks, code of more than one line in a fenced block (kept as lines on the thread; inline in the main
+message's table).
+
 **A page's Send is re-checked too** (added 2026-10-14): a Send to a PR with findings is kept
 (`agentd.review_session_posts`: each finding with its thread and status, the main message's thread, the PR head, the
 replies seen, and the re-checks so far). On each review monitor pass (`ReviewSessionRechecker`), a new PR head or a new

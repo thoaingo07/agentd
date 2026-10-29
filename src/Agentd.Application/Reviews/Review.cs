@@ -332,12 +332,12 @@ public static partial class ReviewFindings
     {
         if (!string.IsNullOrWhiteSpace(f.Detail))
         {
-            yield return f.Detail.ReplaceLineEndings(" ").Trim();
+            yield return OneLine(f.Detail);
         }
 
         if (!string.IsNullOrWhiteSpace(f.Suggestion))
         {
-            yield return $"**Fix:** {f.Suggestion.ReplaceLineEndings(" ").Trim()}";
+            yield return $"**Fix:** {OneLine(f.Suggestion)}";
         }
 
         if (!string.IsNullOrWhiteSpace(f.Rule))
@@ -345,6 +345,10 @@ public static partial class ReviewFindings
             yield return $"**Rule:** {f.Rule.ReplaceLineEndings(" ").Trim()}";
         }
     }
+
+    /// <summary>The text on one line, unless it holds a fenced code block: that keeps its lines so the block still renders.</summary>
+    private static string OneLine(string text) =>
+        text.Contains("```", StringComparison.Ordinal) ? text.Trim() : text.ReplaceLineEndings(" ").Trim();
 
     private static string Where(ReviewFinding f, string prefix) =>
         f.File is null ? string.Empty : $"{prefix}`{f.File}{(f.Line is { } l ? $":{l}" : string.Empty)}`";
@@ -372,7 +376,8 @@ public static partial class ReviewFindings
     /// <summary>The fix, cut to one table cell's worth; the finding's thread has all of it.</summary>
     private static string Short(string? suggestion)
     {
-        var text = suggestion?.ReplaceLineEndings(" ").Trim() ?? string.Empty;
+        // A fenced block can't live in a table cell: its code goes inline.
+        var text = Fence().Replace(suggestion ?? string.Empty, "`$1`").ReplaceLineEndings(" ").Trim();
         if (text.Length <= MaxFixInTable)
         {
             return text;
@@ -389,6 +394,9 @@ public static partial class ReviewFindings
     private static bool IsRelativePath(string path) =>
         path.Length is > 0 and <= 400 && !path.Contains("..", StringComparison.Ordinal) && !path.Contains('\\', StringComparison.Ordinal)
         && !Path.IsPathRooted(path.TrimStart('/')) && !path.Contains(':', StringComparison.Ordinal);
+
+    [GeneratedRegex(@"```[\w+#-]*\s*([\s\S]*?)\s*```")]
+    private static partial Regex Fence();
 
     [GeneratedRegex(@"```review-findings\s*\n(?<json>[\s\S]*?)\n```", RegexOptions.IgnoreCase)]
     private static partial Regex Block();

@@ -108,6 +108,30 @@ public sealed class ReviewFindingsTests
     }
 
     [TestMethod]
+    public void A_fix_with_a_code_block_keeps_its_lines_on_the_thread_and_goes_inline_in_the_table()
+    {
+        var finding = ReviewFindings.Extract(Valid).Result!.Findings[0] with { Suggestion = "Dispose it:\n```csharp\nawait using var conn = new NpgsqlConnection(cs);\n```", Status = ReviewFindings.Open };
+
+        StringAssert.Contains(ReviewFindings.ThreadText(finding), "**Fix:** Dispose it:\n```csharp\nawait using var conn = new NpgsqlConnection(cs);\n```");
+        StringAssert.Contains(ReviewFindings.MainMessage(new ReviewResult("s", [finding]), "b7e9f01"), "| Dispose it: `await using var conn = new NpgsqlConnection(cs);` |");
+    }
+
+    [TestMethod]
+    public void A_recheck_asks_to_validate_a_push_back_encourage_and_write_markdown()
+    {
+        var posted = new ReviewResult("s", [ReviewFindings.Extract(Valid).Result!.Findings[0] with { Thread = 7, Status = ReviewFindings.Open }]);
+        var reply = new Agentd.Application.Ports.PullRequestComment(7, 2, "Dev", "It can't fail: the probe has its own timeout.", null, null, "active", DateTimeOffset.UnixEpoch);
+
+        var prompt = PostedRechecks.Prompt("abc1234", posted, [reply], withDetail: true);
+
+        StringAssert.Contains(prompt, "reply from Dev: It can't fail: the probe has its own timeout.");
+        StringAssert.Contains(prompt, "Validate it first");
+        StringAssert.Contains(prompt, "a reason you can't confirm doesn't hold");
+        StringAssert.Contains(prompt, "encouraging sentence that thanks the author");
+        StringAssert.Contains(prompt, "in `backticks`");
+    }
+
+    [TestMethod]
     public void Each_severity_has_an_icon_and_older_reviews_still_read()
     {
         Assert.AreEqual(("🔴", "🟠", "🟡", "🔴", "🟠", "🟡"),
