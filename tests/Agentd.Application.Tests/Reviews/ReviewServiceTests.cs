@@ -165,9 +165,9 @@ public sealed class ReviewServiceTests
         var prompt = h.Agent.Turns.Last().Prompt;
         StringAssert.Contains(prompt, "last checked at abc1234");
         StringAssert.Contains(prompt, "reply from Dev One: Pinned it in the template.", "the author's reply reaches the reviewer");
-        Assert.AreEqual((101, "✅ Fixed in def5678."), (h.PullRequests.Replies[0].Thread, h.PullRequests.Replies[0].Text));
+        Assert.AreEqual((101, "✅ Fixed in `def5678`. Thanks for sorting it out!"), (h.PullRequests.Replies[0].Thread, h.PullRequests.Replies[0].Text));
         Assert.AreEqual(PullRequestThreadStatus.Fixed, h.PullRequests.ThreadStatus[101], "a fixed finding's thread is resolved");
-        Assert.AreEqual((102, "Still open in def5678: the tag is still `latest` in azure-pipelines.yml:44."), (h.PullRequests.Replies[1].Thread, h.PullRequests.Replies[1].Text));
+        Assert.AreEqual((102, "Still open in `def5678`: the tag is still `latest` in azure-pipelines.yml:44."), (h.PullRequests.Replies[1].Thread, h.PullRequests.Replies[1].Text));
         Assert.IsFalse(h.PullRequests.ThreadStatus.ContainsKey(102), "still active");
         StringAssert.StartsWith(h.PullRequests.Threads.Last().Text, "🔴 **Liveness probe now hits the DB**", "a new problem gets its thread");
         var main = h.PullRequests.Edited[103];
@@ -185,7 +185,7 @@ public sealed class ReviewServiceTests
         var h = await PostedAsync();
         h.Agent.Replies.Enqueue("""
             ```review-recheck
-            {"findings":[{"n":1,"status":"closed","reply":"Agreed: /health is the readiness path in this chart."},{"n":2,"status":"fixed"}]}
+            {"findings":[{"n":1,"status":"closed","reply":"👍 Agreed: /health is the readiness path in this chart."},{"n":2,"status":"fixed"}]}
             ```
             """);
 
@@ -196,7 +196,7 @@ public sealed class ReviewServiceTests
         StringAssert.Contains(started.Value, "Continuing review #1");
         Assert.HasCount(1, h.Store.Rows, "no second review");
         Assert.AreEqual(PullRequestThreadStatus.Closed, h.PullRequests.ThreadStatus[101]);
-        Assert.AreEqual("Agreed: /health is the readiness path in this chart.", h.PullRequests.Replies.First(r => r.Thread == 101).Text);
+        Assert.AreEqual("👍 Agreed: /health is the readiness path in this chart.", h.PullRequests.Replies.First(r => r.Thread == 101).Text);
         StringAssert.Contains(h.PullRequests.Edited[103], "0 open, 1 fixed");
         StringAssert.Contains(h.PullRequests.Edited[103], "all resolved ✅");
         Assert.AreEqual(PullRequestThreadStatus.Fixed, h.PullRequests.ThreadStatus[103], "everything fixed or closed: the main message is resolved too");

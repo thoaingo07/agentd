@@ -50,9 +50,16 @@ public static class PostedRechecks
         }
 
         sb.AppendLine();
-        sb.Append("For each finding decide: fixed (the problem is gone in the code: check the code, not just the reply), closed (the author " +
-            "convinced you it isn't a problem: say so briefly) or open (still there: reply only with what is still wrong and where, or null " +
-            "when there's nothing new to say). Add problems the new commits introduce under \"new\", in the review-findings shape (area, severity, confidence, file, line, title, detail, suggestion, rule). " +
+        sb.Append("For each finding decide:\n" +
+            "- fixed: the problem is gone in the code (check the code, not just the reply). reply: one short, encouraging sentence that thanks " +
+            "the author and names what the change got right, or null.\n" +
+            "- closed: the author pushed back and their reason holds. Validate it first: read the code, callers, tests and docs it relies " +
+            "on; a reason you can't confirm doesn't hold. reply: thank them and say why their reasoning holds, in one or two sentences.\n" +
+            "- open: still there. reply: what is still wrong and where, or null when there's nothing new to say. When the author pushed back " +
+            "and the reason doesn't hold, say respectfully why, with the evidence (`path:line`, the code), and what would resolve it.\n" +
+            "Write replies in Markdown: code identifiers, file paths, commands and config keys in `backticks`, code of more than one line " +
+            "in a fenced block with its language (\\n for line breaks). " +
+            "Add problems the new commits introduce under \"new\", in the review-findings shape (area, severity, confidence, file, line, title, detail, suggestion, rule). " +
             (main.Count > 0 ? "Answer the replies on your main message under \"answer\" (one short reply, or null when they need none). " : string.Empty) +
             "Then end with:\n```review-recheck\n{\"findings\":[{\"n\":1,\"status\":\"fixed\",\"reply\":null}],\"new\":[]}\n```");
         return sb.ToString();
@@ -69,7 +76,7 @@ public static class PostedRechecks
         ArgumentNullException.ThrowIfNull(posted);
         ArgumentNullException.ThrowIfNull(recheck);
         ArgumentNullException.ThrowIfNull(failed);
-        var at = Short(head);
+        var at = head is { Length: > 0 } ? $"`{Short(head)}`" : Short(head);
         var findings = posted.Findings.ToList();
         foreach (var item in recheck.Findings)
         {
@@ -77,8 +84,8 @@ public static class PostedRechecks
             var was = f.Status ?? ReviewFindings.Open;
             var (reply, status) = item.Status switch
             {
-                ReviewFindings.Fixed when was != ReviewFindings.Fixed => ($"✅ Fixed in {at}.", PullRequestThreadStatus.Fixed),
-                ReviewFindings.Closed when was != ReviewFindings.Closed => (string.IsNullOrWhiteSpace(item.Reply) ? "👍 Closing." : item.Reply.Trim(), PullRequestThreadStatus.Closed),
+                ReviewFindings.Fixed when was != ReviewFindings.Fixed => ($"✅ Fixed in {at}. {(string.IsNullOrWhiteSpace(item.Reply) ? "Thanks for sorting it out!" : item.Reply.Trim())}", PullRequestThreadStatus.Fixed),
+                ReviewFindings.Closed when was != ReviewFindings.Closed => (string.IsNullOrWhiteSpace(item.Reply) ? "👍 Fair point, thanks for explaining. Closing." : item.Reply.Trim().StartsWith("👍", StringComparison.Ordinal) ? item.Reply.Trim() : $"👍 {item.Reply.Trim()}", PullRequestThreadStatus.Closed),
                 ReviewFindings.Open => (string.IsNullOrWhiteSpace(item.Reply) ? null : $"Still open in {at}: {item.Reply.Trim()}", was == ReviewFindings.Open ? (PullRequestThreadStatus?)null : PullRequestThreadStatus.Active),
                 _ => (null, null),
             };
