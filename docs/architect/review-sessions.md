@@ -211,7 +211,10 @@ Delivery (one PR each, under 1000 lines):
 2. A read-only checkout of `head` (`worktrees/<repo>/review-<id>`), as `!review` does today.
 3. The reviewer turn: the server's Claude (or the review step's profile) with `ReviewRules`, the diff, and the repository's `AGENTS.md` (or
    `CLAUDE.md`) and the `AGENTS.md` (or `CLAUDE.md`) of the folders the change touches, from the base commit, in the prompt ([ai-sdlc-kit.md §3.1](ai-sdlc-kit.md); `.agentd/` rules
-   come with the kit). Findings arrive as JSON (today's format) and stream into the session. What it's measured against
+   come with the kit). For a PR, the prompt also has its description and the open comment threads ("already raised,
+   don't repeat them"). A chat `!review`, the review page and the reviewer account on the PR build this from the same
+   code (`PullRequestReviewContext`, decided 2026-10-29), so they review alike; only the request line and where the
+   findings go differ. Findings arrive as JSON (today's format) and stream into the session. What it's measured against
    (added 2026-10-12, the same for a chat `!review`):
    - **the team's review guide**: `ReviewRules` has the reviewer read `docs/reviewers/README.md` first when the
      repository has one, with the files it points to; a requirement it states counts as a finding (area

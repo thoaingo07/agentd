@@ -107,6 +107,28 @@ public sealed class ReviewSessionReviewerTests
     }
 
     [TestMethod]
+    public async Task The_reviewer_account_gets_what_a_chat_review_gets_the_pr_description_and_open_threads()
+    {
+        _t.PullRequests.Details[3944] = new Ports.PullRequestDetails(3944, "Deploy", "Moves the API to AKS.", "Dev", "feature/deploy", "develop", "h1", Ports.PullRequestStatus.Active, false, new Uri("https://x/pr/3944"));
+        _t.PullRequests.Comments.Add(new Ports.PullRequestComment(7, 1, "Dev One", "Pin the image tag.", "/charts/values.yaml", 3, "active", DateTimeOffset.UnixEpoch));
+        _t.PullRequests.Comments.Add(new Ports.PullRequestComment(8, 1, "Dev Two", "Done long ago.", null, null, "fixed", DateTimeOffset.UnixEpoch));
+        var id = await _store.InsertAsync("sysmin", ReviewTargets.PullRequest, 3944, "feature/deploy", "develop", ReviewOnRequest.CreatedBy, null, null, null, default);
+        await _store.PinAsync(id, "m1", "h1", null, default);
+        _agent.Reply = new BrainstormReply(Findings, null, null);
+
+        await new ReviewSessionReviewer(_store, _t.Registry, _t.Worktrees, _agent, pullRequests: _t.PullRequests).RunAsync(id, default);
+
+        var prompt = _agent.Turns.Single().Prompt;
+        StringAssert.Contains(prompt, "requested by adding agentd's reviewer account to the PR as a reviewer");
+        StringAssert.Contains(prompt, "each finding is posted to the PR as its own thread");
+        StringAssert.Contains(prompt, "PR description:\nMoves the API to AKS.");
+        StringAssert.Contains(prompt, "Open PR comment threads (already raised, don't repeat them):\n- Dev One on charts/values.yaml:3: Pin the image tag.");
+        Assert.DoesNotContain("Done long ago", prompt, "only open threads");
+        Assert.DoesNotContain("There are no PR threads", prompt);
+        Assert.DoesNotContain("review page", prompt);
+    }
+
+    [TestMethod]
     public async Task The_reviewer_gets_the_work_items_a_pr_links_or_its_branch_names_with_a_tasks_parent_story()
     {
         var workItems = new Fakes.FakeWorkItems();
