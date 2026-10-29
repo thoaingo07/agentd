@@ -270,18 +270,34 @@ public interface IPullRequestService
 
     /// <summary>Sets a thread's status: <see cref="PullRequestThreadStatus"/> (fixed: resolved; closed: won't fix).</summary>
     Task SetThreadStatusAsync(Repository repository, int pullRequestId, int threadId, PullRequestThreadStatus status, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Posts agentd's review status on the PR (<c>agentd/review</c>), on the iteration whose head is <paramref name="head"/> when
+    /// there is one, so a "Status check" branch policy can require it.
+    /// </summary>
+    Task SetReviewStatusAsync(Repository repository, int pullRequestId, string? head, PullRequestReviewState state, string description, CancellationToken cancellationToken);
+}
+
+/// <summary>agentd's review status on a PR: succeeded when no finding is open, failed while one is.</summary>
+public enum PullRequestReviewState
+{
+    Succeeded,
+    Failed,
 }
 
 /// <summary>A PR agentd's reviewer account was added to: where it is (the repository by its Azure DevOps project and name) and its head.</summary>
 public sealed record ReviewRequest(string Organization, string Project, string Repository, int PullRequestId, string Title, string? SourceCommit, bool IsDraft);
 
-/// <summary>The votes agentd's reviewer account gives: it never approves.</summary>
+/// <summary>The votes agentd's reviewer account gives.</summary>
 public enum PullRequestVote
 {
-    /// <summary>No vote: nothing blocking (or nothing open any more).</summary>
+    /// <summary>No vote.</summary>
     None = 0,
 
-    /// <summary>Waiting for the author: a blocker is open.</summary>
+    /// <summary>Approved: no finding is open (none found, or each fixed or closed).</summary>
+    Approved = 10,
+
+    /// <summary>Waiting for the author: a finding is open.</summary>
     WaitingForAuthor = -5,
 }
 

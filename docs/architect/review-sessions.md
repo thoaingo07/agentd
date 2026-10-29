@@ -452,9 +452,13 @@ reviewer account, the active PRs that list it as a reviewer (`searchCriteria.rev
 projects; drafts wait until they're published). A PR in a registered repository that the account hasn't reviewed yet gets
 a review session (`created_by = agentd-reviewer`, the review step's model), and once it's ready the findings and the main
 message are posted as the account's threads (`ReviewSessionSend` inside the `AdoReviewer` scope; without it, the post is
-refused rather than made as agentd). Its vote is **waiting for the author** (-5) while a blocker is open, else none (0):
-it never approves. The Send is kept, so `ReviewSessionRechecker` re-checks it after each push and each reply, as the
-account, and sets the vote again. A review a restart left unsent is sent on the next pass; a failed one is tried again on
+refused rather than made as agentd). Its vote is **waiting for the author** (-5) while any finding is open, and
+**approved** (10) once none is: nothing found, or each fixed or closed (changed 2026-10-29; it used to vote only on
+blockers and never approve). With each vote it posts the PR status `agentd/review` (failed, "2 open finding(s)", or
+succeeded, "No open findings") on the reviewed push's iteration, so a **Status check** branch policy can require it
+(with "reset on new changes", a push waits for the next review). Its approval counts toward a "minimum number of
+reviewers" policy like anyone's. The Send is kept, so `ReviewSessionRechecker` re-checks it after each push and each
+reply, as the account, and sets the vote and status again. A review a restart left unsent is sent on the next pass; a failed one is tried again on
 a new push. A PR in a repository agentd doesn't know is logged once.
 
 **Following the PR (R3).** The reviewer account's review is kept even when it found nothing, and `ReviewSessionRechecker`
@@ -465,6 +469,6 @@ treats it apart from a person's Send:
   resolved.
 - **New commits after everything's resolved.** A person's Send stops at "all resolved"; the account's review keeps going:
   the agent is told every finding is resolved and to review what the new commits change, and a new problem gets its thread,
-  reopens the main message and sets the vote back to waiting for the author.
+  reopens the main message and sets the vote back to waiting for the author (and the status to failed).
 - **A closing summary.** When the PR completes, the account posts a closed thread: `🏁 Review finished · the PR completed
   with 3 finding(s): 2 fixed, 1 closed, none open · re-checked 4 time(s), last at abc1234.` An abandoned PR just ends it.

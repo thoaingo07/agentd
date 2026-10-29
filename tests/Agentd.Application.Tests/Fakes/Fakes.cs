@@ -555,6 +555,14 @@ internal sealed class FakePullRequests : IPullRequestService
         Task.FromResult<IReadOnlyList<ReviewRequest>>([.. ReviewRequests.GetValueOrDefault(organization) ?? []]);
 
     /// <summary>Each vote set, with whether it ran as the reviewer account.</summary>
+    public List<(int Pr, string? Head, PullRequestReviewState State, string Description)> Statuses { get; } = [];
+
+    public Task SetReviewStatusAsync(Repository repository, int pullRequestId, string? head, PullRequestReviewState state, string description, CancellationToken cancellationToken)
+    {
+        Statuses.Add((pullRequestId, head, state, description));
+        return Task.CompletedTask;
+    }
+
     public List<(int Pr, Guid Reviewer, PullRequestVote Vote)> Votes { get; } = [];
 
     public Task SetVoteAsync(Repository repository, int pullRequestId, Guid reviewerId, PullRequestVote vote, CancellationToken cancellationToken)

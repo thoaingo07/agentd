@@ -34,6 +34,24 @@ public sealed class PullRequestsAndAuthTests
     }
 
     [TestMethod]
+    public async Task The_review_status_goes_on_the_reviewed_pushs_iteration_or_the_pr_when_that_push_is_gone()
+    {
+        var ado = new FakeAdo()
+            .On(HttpMethod.Get, $"{PrPath}/3944/iterations", HttpStatusCode.OK, """{"value":[{"id":1,"sourceRefCommit":{"commitId":"h1"}},{"id":2,"sourceRefCommit":{"commitId":"h2"}}]}""")
+            .On(HttpMethod.Post, $"{PrPath}/3944/statuses", HttpStatusCode.OK, "{}");
+        var prs = new AzureDevOpsPullRequests(ado.Client());
+
+        await prs.SetReviewStatusAsync(s_repo, 3944, "H1", PullRequestReviewState.Failed, "2 open finding(s)", default);
+        await prs.SetReviewStatusAsync(s_repo, 3944, "gone", PullRequestReviewState.Succeeded, "No open findings", default);
+
+        var posts = ado.Requests.Where(r => r.Method == HttpMethod.Post).Select(r => JsonNode.Parse(r.Body!)!).ToList();
+        Assert.AreEqual(("failed", "2 open finding(s)", "agentd", "review", 1),
+            (posts[0]["state"]!.GetValue<string>(), posts[0]["description"]!.GetValue<string>(), posts[0]["context"]!["genre"]!.GetValue<string>(), posts[0]["context"]!["name"]!.GetValue<string>(), posts[0]["iterationId"]!.GetValue<int>()));
+        Assert.AreEqual("succeeded", posts[1]["state"]!.GetValue<string>());
+        Assert.IsNull(posts[1]["iterationId"], "the PR's status when the reviewed push isn't an iteration");
+    }
+
+    [TestMethod]
     public async Task The_prs_a_reviewer_is_on_are_listed_across_the_organization_and_its_vote_is_set()
     {
         var reviewer = Guid.Parse("99999999-8888-7777-6666-555555555555");
