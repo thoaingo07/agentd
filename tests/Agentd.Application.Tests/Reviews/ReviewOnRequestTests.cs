@@ -57,7 +57,9 @@ public sealed class ReviewOnRequestTests
 
         var session = _store.Sessions.Values.Single();
         Assert.AreEqual((ReviewOnRequest.CreatedBy, ReviewTargets.PullRequest, (int?)3944, ReviewSessionStatus.Sent), (session.CreatedBy, session.Target, session.PullRequestId, session.Status));
-        Assert.HasCount(3, _t.PullRequests.Threads, "two findings and the main message");
+        Assert.HasCount(4, _t.PullRequests.Threads, "the notice, two findings and the main message");
+        StringAssert.StartsWith(_t.PullRequests.Threads[0].Text, "👀 **Reviewing this PR** at `");
+        Assert.AreEqual(PullRequestThreadStatus.Fixed, _t.PullRequests.ThreadStatus[101], "the notice is resolved once the review is posted");
         Assert.IsTrue(_t.PullRequests.ThreadsAs.All(a => a == s_asReviewer), "every thread as the reviewer account");
         Assert.AreEqual((3944, s_reviewer, PullRequestVote.WaitingForAuthor), _t.PullRequests.Votes.Single());
         Assert.AreEqual((3944, PullRequestReviewState.Failed, "2 open finding(s)"), _t.PullRequests.Statuses.Select(x => (x.Pr, x.State, x.Description)).Single(), "the agentd/review status a policy can require");

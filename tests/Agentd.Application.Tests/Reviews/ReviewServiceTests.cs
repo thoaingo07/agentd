@@ -195,7 +195,7 @@ public sealed class ReviewServiceTests
 
         StringAssert.Contains(started.Value, "Continuing review #1");
         Assert.HasCount(1, h.Store.Rows, "no second review");
-        Assert.AreEqual(PullRequestThreadStatus.Closed, h.PullRequests.ThreadStatus[101]);
+        Assert.AreEqual(PullRequestThreadStatus.Fixed, h.PullRequests.ThreadStatus[101], "an accepted push-back is resolved too");
         Assert.AreEqual("👍 Agreed: /health is the readiness path in this chart.", h.PullRequests.Replies.First(r => r.Thread == 101).Text);
         StringAssert.Contains(h.PullRequests.Edited[103], "0 open, 1 fixed");
         StringAssert.Contains(h.PullRequests.Edited[103], "all resolved ✅");

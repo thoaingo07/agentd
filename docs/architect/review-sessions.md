@@ -281,7 +281,7 @@ finding open again in a later re-check sets both active again.
 **How a re-check answers** (added 2026-10-29): a fixed finding gets "✅ Fixed in `abc1234`." with a short, encouraging
 thank-you naming what the change got right. A push-back closes a finding only once the reviewer has validated the reason in
 the code, callers, tests or docs (a reason it can't confirm doesn't hold); it then thanks the author and says why the
-reasoning holds ("👍 …"). Otherwise the finding stays open and the reply says respectfully why, with the evidence
+reasoning holds ("👍 …"), and the thread is set to Resolved, like a fix. Otherwise the finding stays open and the reply says respectfully why, with the evidence
 (`path:line`, the code) and what would resolve it. Findings and replies are Markdown: identifiers, paths, commands and
 config keys in backticks, code of more than one line in a fenced block (kept as lines on the thread; inline in the main
 message's table).
@@ -466,7 +466,10 @@ blockers and never approve). With each vote it posts the PR status `agentd/revie
 succeeded, "No open findings") on the reviewed push's iteration, so a **Status check** branch policy can require it
 (with "reset on new changes", a push waits for the next review). Its approval counts toward a "minimum number of
 reviewers" policy like anyone's. The Send is kept, so `ReviewSessionRechecker` re-checks it after each push and each
-reply, as the account, and sets the vote and status again. A review a restart left unsent is sent on the next pass; a failed one is tried again on
+reply, as the account, and sets the vote and status again. When it starts, the account posts a notice thread ("👀
+**Reviewing this PR** at `abc1234`. My findings will be here in a few minutes."), resolved once the review is posted, or
+answered "⚠️ The review didn't finish" when it fails; a re-check after new commits starts with "🔄 **New commits**:
+re-checking at `def5678`" on the main message (added 2026-10-29). A review a restart left unsent is sent on the next pass; a failed one is tried again on
 a new push. A PR in a repository agentd doesn't know is logged once.
 
 **Following the PR (R3).** The reviewer account's review is kept even when it found nothing, and `ReviewSessionRechecker`

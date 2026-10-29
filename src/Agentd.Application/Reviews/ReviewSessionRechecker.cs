@@ -116,6 +116,13 @@ public sealed partial class ReviewSessionRechecker(
     {
         var fresh = comments.Where(c => post.Posted.RepliesSeenUntil is not { } seen || c.PublishedAt > seen).ToList();
         var posted = comments.Count == 0 ? post.Posted : post.Posted with { RepliesSeenUntil = comments.Max(c => c.PublishedAt) };
+        // The reviewer account says it's on new commits, in its main message's thread (a reply alone needs no notice).
+        var own = session.CreatedBy == ReviewOnRequest.CreatedBy && reviewer is not null && post.Posted.MainThread is not null && head != post.Head;
+        if (own)
+        {
+            await NoticeAsync(repo, post, $"🔄 **New commits**: re-checking at `{ReviewOnRequest.Short(head)}` (last checked at `{ReviewOnRequest.Short(post.Head)}`).", ct).ConfigureAwait(false);
+        }
+
         var worktree = await worktrees.CheckoutCommitAsync(repo, $"review-session-{session.Id}", head, ct).ConfigureAwait(false);
         var prompt = PostedRechecks.Prompt(post.Head, post.Posted, fresh, withDetail: true)
             + $"\n\nYou reviewed this PR earlier (your summary: {session.Summary}); the checkout is now at its head {head}."
@@ -128,6 +135,11 @@ public sealed partial class ReviewSessionRechecker(
             // Not again until the next push or reply: the head and replies seen move on, the history says why.
             var why = reply.UsageLimitedUntil is { } until ? $"the Claude usage limit is reached until {until:HH:mm} UTC" : reply.Error ?? problem ?? "the reply had no review-recheck block";
             await posts.UpdateAsync(session.Id, posted, head, Entry(head, posted, 0, why), ct).ConfigureAwait(false);
+            if (own)
+            {
+                await NoticeAsync(repo, post, "⚠️ The re-check didn't finish. I'll try again on the next push or reply.", ct).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -146,6 +158,22 @@ public sealed partial class ReviewSessionRechecker(
         {
             var who = await accounts.WhoAsync(repo.AzureDevOps.Organization, ct).ConfigureAwait(false);
             await ReviewOnRequest.VoteAsync(pullRequests, reviewer!, repo, post.PullRequestId, who.Id, head, applied.Result.Findings, ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>A reply on the main message's thread as the reviewer account; a failure is logged and the re-check goes on.</summary>
+    private async Task NoticeAsync(Repository repo, ReviewSessionPost post, string text, CancellationToken ct)
+    {
+        try
+        {
+            using (reviewer!.Begin())
+            {
+                await pullRequests.ReplyAsync(repo, post.PullRequestId, post.Posted.MainThread!.Value, text, ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogPostFailed(_logger, ex, post.SessionId);
         }
     }
 
