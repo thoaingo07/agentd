@@ -10,8 +10,8 @@ namespace Agentd.Application.Reviews;
 /// <summary>
 /// Review on request (docs/architect/review-sessions.md §11): a person adds an organization's reviewer account to a PR, and on
 /// the review monitor's next pass agentd reviews it as a review session (the rubric, the target's rules, the review step's
-/// model), posts the findings as that account's threads, and votes "waiting for the author" while a blocker is open (never
-/// approving). After that the Send is re-checked after each push that has settled, and after each reply, until the PR closes
+/// model), posts the findings as that account's threads, and votes "waiting for the author" while a finding is open, then
+/// approves; its <c>agentd/review</c> status says the same for a "Status check" policy. After that the Send is re-checked after each push that has settled, and after each reply, until the PR closes
 /// (<see cref="ReviewSessionRechecker"/>).
 /// </summary>
 public sealed partial class ReviewOnRequest(
@@ -138,19 +138,24 @@ public sealed partial class ReviewOnRequest(
             return;
         }
 
-        await VoteAsync(pullRequests, scope, repo, request.PullRequestId, who.Id, ReviewFeedback.Kept(session.Findings), ct).ConfigureAwait(false);
+        await VoteAsync(pullRequests, scope, repo, request.PullRequestId, who.Id, session.HeadCommit, ReviewFeedback.Kept(session.Findings), ct).ConfigureAwait(false);
     }
 
-    /// <summary>The reviewer account's vote: waiting for the author while a blocker is open, else none. It never approves.</summary>
+    /// <summary>
+    /// The reviewer account's vote and review status at <paramref name="head"/>: waiting for the author and failed while any
+    /// finding is open, approved and succeeded once none is (none found, or each fixed or closed).
+    /// </summary>
     public static async Task VoteAsync(IPullRequestService pullRequests, AdoReviewer scope, Repository repo, int pullRequestId, Guid reviewerId,
-        IEnumerable<ReviewFinding> findings, CancellationToken ct)
+        string? head, IEnumerable<ReviewFinding> findings, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(pullRequests);
         ArgumentNullException.ThrowIfNull(scope);
-        var blocked = findings.Any(f => ReviewFindings.IsBlocker(f.Severity) && (f.Status ?? ReviewFindings.Open) == ReviewFindings.Open);
+        var open = findings.Count(f => (f.Status ?? ReviewFindings.Open) == ReviewFindings.Open);
         using (scope.Begin())
         {
-            await pullRequests.SetVoteAsync(repo, pullRequestId, reviewerId, blocked ? PullRequestVote.WaitingForAuthor : PullRequestVote.None, ct).ConfigureAwait(false);
+            await pullRequests.SetVoteAsync(repo, pullRequestId, reviewerId, open > 0 ? PullRequestVote.WaitingForAuthor : PullRequestVote.Approved, ct).ConfigureAwait(false);
+            await pullRequests.SetReviewStatusAsync(repo, pullRequestId, head, open > 0 ? PullRequestReviewState.Failed : PullRequestReviewState.Succeeded,
+                open > 0 ? $"{open} open finding(s)" : "No open findings", ct).ConfigureAwait(false);
         }
     }
 

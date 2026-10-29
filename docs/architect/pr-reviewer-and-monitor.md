@@ -298,7 +298,8 @@ flowchart LR
   - on a re-review, agentd **resolves its own earlier threads** that no longer reproduce, and never
     re-posts a finding whose thread a human marked `wontFix` or `closed`.
 - **Vote:** `pr.review.vote` is `none` by default. `waitForAuthor` is allowed on blocking findings.
-  agentd **never approves** a PR, because approval stays human.
+  agentd **never approves** a PR it reviews this way, because approval stays human. The organization's reviewer account
+  (review-sessions.md §11) is the exception: it approves once none of its findings is open.
 
 ### 3.2 Findings feed the rest of the system
 
