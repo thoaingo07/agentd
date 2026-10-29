@@ -69,8 +69,9 @@ public sealed class ServiceHookSettingsTests
     }
 
     [TestMethod]
-    public void The_step_suggests_the_public_origin_and_shows_the_last_hook()
+    public void The_step_suggests_the_public_origin_behind_cloudflare_access_and_shows_the_last_hook()
     {
+        _config.Values[ServiceHookSettings.AuthModeKey] = "CloudflareAccess";
         _config.Values[ServiceHookSettings.PublicOriginKey] = "https://agentd.example.com/";
         Assert.AreEqual("https://agentd.example.com/hooks/azure-devops", Settings().Get().SuggestedUrl);
         Assert.IsNull(Settings().Get().LastHookAt);
@@ -80,6 +81,17 @@ public sealed class ServiceHookSettingsTests
 
         _config.Values[ServiceHookSettings.PublicOriginKey] = "http://127.0.0.1:7780";
         Assert.IsNull(Settings().Get().SuggestedUrl, "Azure DevOps can't reach a local address");
+    }
+
+    [TestMethod]
+    [DataRow("Tailscale")]
+    [DataRow("None")]
+    public void A_tailnet_or_local_web_address_isnt_suggested(string mode)
+    {
+        _config.Values[ServiceHookSettings.AuthModeKey] = mode;
+        _config.Values[ServiceHookSettings.PublicOriginKey] = "https://host.tail20ff.ts.net:18008";
+
+        Assert.IsNull(Settings().Get().SuggestedUrl, "only the tailnet reaches it");
     }
 
     private ServiceHookSettings Settings() => new(_config, _secrets, _audit, _hooks, _workItems, _registry, _wake, TimeProvider.System);

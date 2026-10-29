@@ -9,7 +9,8 @@ namespace Agentd.Application.Setup;
 
 /// <summary>
 /// Settings → Service hooks: the public URL Azure DevOps posts to (<c>agentd.json</c>), whether the secret is set, and when the
-/// last hook came. <see cref="SuggestedUrl"/> is the web UI's public origin + the hook path, when there is one.
+/// last hook came. <see cref="SuggestedUrl"/> is the web UI's public origin + the hook path, only behind Cloudflare Access: with
+/// Tailscale or no sign-in the web UI's address isn't on the internet, so Azure DevOps couldn't reach it.
 /// </summary>
 public sealed record ServiceHookStep(string? Url, string? SuggestedUrl, SecretStatus Secret, DateTimeOffset? LastHookAt);
 
@@ -34,12 +35,14 @@ public sealed partial class ServiceHookSettings(
 {
     public const string UrlKey = "AzureDevOps:WebhookUrl";
     public const string PublicOriginKey = "Web:PublicOrigin";
+    public const string AuthModeKey = "Auth:Mode";
 
     private readonly ILogger _logger = logger ?? NullLogger<ServiceHookSettings>.Instance;
 
     public ServiceHookStep Get() => new(
         Blank(config.Read(UrlKey)),
-        Uri.TryCreate(Blank(config.Read(PublicOriginKey)), UriKind.Absolute, out var origin) && origin.Scheme == Uri.UriSchemeHttps ? Hook(origin).AbsoluteUri : null,
+        string.Equals(Blank(config.Read(AuthModeKey)), "CloudflareAccess", StringComparison.OrdinalIgnoreCase)
+            && Uri.TryCreate(Blank(config.Read(PublicOriginKey)), UriKind.Absolute, out var origin) && origin.Scheme == Uri.UriSchemeHttps ? Hook(origin).AbsoluteUri : null,
         secrets.Status(ServiceHookEvents.SecretKey),
         wake.LastSignalAt);
 

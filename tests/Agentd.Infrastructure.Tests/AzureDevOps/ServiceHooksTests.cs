@@ -18,9 +18,11 @@ public sealed class ServiceHooksTests
             .On(HttpMethod.Get, "/ermsystem/_apis/projects/Portal", HttpStatusCode.OK, $$"""{"id":"{{ProjectId}}"}""")
             .On(HttpMethod.Get, "/ermsystem/_apis/hooks/subscriptions", HttpStatusCode.OK, $$$"""
                 {"value":[
-                  {"id":"mine","publisherInputs":{"projectId":"{{{ProjectId}}}"},"consumerInputs":{"url":"https://agentd.example.com/hooks/azure-devops"}},
-                  {"id":"other-url","publisherInputs":{"projectId":"{{{ProjectId}}}"},"consumerInputs":{"url":"https://teams.example.com/hook"}},
-                  {"id":"other-project","publisherInputs":{"projectId":"99999999-0000-0000-0000-000000000000"},"consumerInputs":{"url":"https://agentd.example.com/hooks/azure-devops"}}
+                  {"id":"mine","publisherInputs":{"projectId":"{{{ProjectId}}}"},"consumerInputs":{"url":"https://agentd.example.com/hooks/azure-devops","basicAuthUsername":"agentd"}},
+                  {"id":"mine-old-address","publisherInputs":{"projectId":"{{{ProjectId}}}"},"consumerInputs":{"url":"https://host.tail20ff.ts.net:18008/hooks/azure-devops","basicAuthUsername":"agentd"}},
+                  {"id":"same-path-not-agentd","publisherInputs":{"projectId":"{{{ProjectId}}}"},"consumerInputs":{"url":"https://api.example.com/hooks/azure-devops"}},
+                  {"id":"other-url","publisherInputs":{"projectId":"{{{ProjectId}}}"},"consumerInputs":{"url":"https://teams.example.com/hook","basicAuthUsername":"agentd"}},
+                  {"id":"other-project","publisherInputs":{"projectId":"99999999-0000-0000-0000-000000000000"},"consumerInputs":{"url":"https://agentd.example.com/hooks/azure-devops","basicAuthUsername":"agentd"}}
                 ]}
                 """)
             .On(HttpMethod.Delete, "/ermsystem/_apis/hooks/subscriptions/", HttpStatusCode.NoContent)
@@ -29,7 +31,7 @@ public sealed class ServiceHooksTests
         var made = await new AzureDevOpsServiceHooks(ado.Client()).ReplaceAsync(new WorkItemScope("ermsystem", "Portal"), s_url, "the-secret", ServiceHookEvents.WorkItems, default);
 
         Assert.AreEqual(3, made);
-        CollectionAssert.AreEqual(new[] { "/ermsystem/_apis/hooks/subscriptions/mine?api-version=7.1" },
+        CollectionAssert.AreEqual(new[] { "/ermsystem/_apis/hooks/subscriptions/mine?api-version=7.1", "/ermsystem/_apis/hooks/subscriptions/mine-old-address?api-version=7.1" },
             ado.Requests.Where(r => r.Method == HttpMethod.Delete).Select(r => r.Url).ToArray());
         var created = ado.Requests.Where(r => r.Method == HttpMethod.Post).Select(r => JsonNode.Parse(r.Body!)!).ToList();
         CollectionAssert.AreEqual(ServiceHookEvents.WorkItems.ToArray(), created.Select(c => c["eventType"]!.GetValue<string>()).ToArray());

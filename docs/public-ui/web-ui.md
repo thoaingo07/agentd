@@ -136,7 +136,9 @@ The review page:
     about PR and work item changes, so it reacts right away instead of on its next poll. Each project with a registered
     repository gets the PR events, each project agentd picks up work items in gets the work item events; the list shows
     how many subscriptions each project got, or why it got none (agentd's sign-in needs **Edit subscriptions** there).
-    Press it again to repair them. It applies at once, without a restart, and shows when the last hook came.
+    Press it again to repair them, or to move them to a new address. It applies at once, without a restart, and shows when
+    the last hook came. The address must be one Azure DevOps reaches from the internet (e.g. a Cloudflare Tunnel hostname),
+    not a Tailscale one.
 - **System log** (Admins): agentd's own log, newest first: what it did (jobs claimed, PRs opened, …) and what went
   wrong, with filters for level, source and text, and links to the job an entry is about. Kept 14 days
   (`SystemLog:RetentionDays`).
