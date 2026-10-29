@@ -101,7 +101,7 @@ public sealed class ReviewFindingsTests
         var text = ReviewFindings.MainMessage(new ReviewResult("s", [finding with { Status = ReviewFindings.Open }]), "b7e9f01", pullRequest: pr);
 
         Assert.AreEqual("https://dev.azure.com/ermsystem/Portal/_git/sys%20min/pullrequest/4032", pr.AbsoluteUri);
-        StringAssert.Contains(text, "| [`src/Api/Health.cs:42`](https://dev.azure.com/ermsystem/Portal/_git/sys%20min/pullrequest/4032?_a=files&path=%2Fsrc%2FApi%2FHealth.cs&discussionId=20642) |");
+        StringAssert.Contains(text, "| [`src/Api/Health.cs:42`](https://dev.azure.com/ermsystem/Portal/_git/sys%20min/pullrequest/4032?discussionId=20642) |", "the thread, no tab");
         var fix = text.Split('\n').Single(l => l.StartsWith("| 🔴", StringComparison.Ordinal)).Split(" | ")[3];
         StringAssert.EndsWith(fix, "… |");
         Assert.IsLessThanOrEqualTo(165, fix.Length, "the thread has the whole fix");

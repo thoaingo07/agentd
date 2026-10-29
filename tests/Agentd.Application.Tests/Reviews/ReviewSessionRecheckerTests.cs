@@ -45,6 +45,23 @@ public sealed class ReviewSessionRecheckerTests
     }
 
     [TestMethod]
+    public async Task A_push_that_doesnt_touch_a_finding_leaves_its_thread_alone()
+    {
+        await SentAsync();
+        Push("h2aaaaaa");   // changes src/A.cs only
+        _agent.Replies.Enqueue("""
+            ```review-recheck
+            {"findings":[{"n":1,"status":"open","reply":"still reads every row."},{"n":2,"status":"fixed"}]}
+            ```
+            """);
+
+        await RecheckAsync();
+
+        Assert.IsFalse(_t.PullRequests.Replies.Any(r => r.Thread == 101), "no \"still open\" on src/Sync.cs's thread: the push didn't touch it");
+        Assert.IsTrue(_t.PullRequests.Replies.Any(r => r.Thread == 102), "a fixed one is still thanked");
+    }
+
+    [TestMethod]
     public async Task A_push_is_rechecked_under_the_reviewers_name_and_the_pr_and_page_follow()
     {
         var id = await SentAsync();

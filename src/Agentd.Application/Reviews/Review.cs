@@ -266,7 +266,7 @@ public static partial class ReviewFindings
     /// <param name="result">The posted findings.</param>
     /// <param name="checkedAt">The commit the statuses are about.</param>
     /// <param name="rechecks">agentd re-checks after pushes (<c>!review</c>); a review page's post doesn't.</param>
-    /// <param name="pullRequest">The PR's web page (<see cref="PullRequestUrl"/>): each finding's file links to its thread in the PR's Files tab.</param>
+    /// <param name="pullRequest">The PR's web page (<see cref="PullRequestUrl"/>): each finding's file links to its thread.</param>
     public static string MainMessage(ReviewResult result, string? checkedAt, bool rechecks = true, Uri? pullRequest = null)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -360,17 +360,11 @@ public static partial class ReviewFindings
         return new($"https://dev.azure.com/{Uri.EscapeDataString(repo.Organization)}/{Uri.EscapeDataString(repo.Project)}/_git/{Uri.EscapeDataString(repo.Name)}/pullrequest/{pullRequestId}");
     }
 
-    /// <summary>The finding's <c>file:line</c>, linked to its file (and thread, once posted) in the PR's Files tab.</summary>
+    /// <summary>The finding's <c>file:line</c>, linked to its thread on the PR (<c>?discussionId=</c>) once it's posted.</summary>
     private static string Link(ReviewFinding f, Uri? pullRequest)
     {
         var where = Where(f, string.Empty);
-        if (pullRequest is null || f.File is null || where.Length == 0)
-        {
-            return where;
-        }
-
-        var path = Uri.EscapeDataString("/" + f.File.TrimStart('/'));
-        return $"[{where}]({pullRequest.AbsoluteUri}?_a=files&path={path}{(f.Thread is { } t ? $"&discussionId={t}" : string.Empty)})";
+        return pullRequest is null || f.Thread is not { } thread || where.Length == 0 ? where : $"[{where}]({pullRequest.AbsoluteUri}?discussionId={thread})";
     }
 
     /// <summary>The fix, cut to one table cell's worth; the finding's thread has all of it.</summary>

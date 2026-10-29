@@ -55,8 +55,10 @@ public static class PostedRechecks
             "the author and names what the change got right, or null.\n" +
             "- closed: the author pushed back and their reason holds. Validate it first: read the code, callers, tests and docs it relies " +
             "on; a reason you can't confirm doesn't hold. reply: thank them and say why their reasoning holds, in one or two sentences.\n" +
-            "- open: still there. reply: what is still wrong and where, or null when there's nothing new to say. When the author pushed back " +
-            "and the reason doesn't hold, say respectfully why, with the evidence (`path:line`, the code), and what would resolve it.\n" +
+            "- open: still there. reply only when the author replied on its thread, or the new commits tried to fix it and it isn't done " +
+            "yet: what is still wrong and where. Otherwise null: commits that don't touch a finding get no reply on its thread. When the " +
+            "author pushed back and the reason doesn't hold, say respectfully why, with the evidence (`path:line`, the code), and what " +
+            "would resolve it.\n" +
             "Write replies in Markdown: code identifiers, file paths, commands and config keys in `backticks`, code of more than one line " +
             "in a fenced block with its language (\\n for line breaks). " +
             "Add problems the new commits introduce under \"new\", in the review-findings shape (area, severity, confidence, file, line, title, detail, suggestion, rule). " +
@@ -67,10 +69,13 @@ public static class PostedRechecks
 
     /// <summary>
     /// Updates the PR for <paramref name="recheck"/> at <paramref name="head"/>: returns the findings with their new statuses
-    /// (new ones added) and how many were new. A write that fails is reported to <paramref name="failed"/> and skipped.
+    /// (new ones added) and how many were new. A write that fails is reported to <paramref name="failed"/> and skipped. Given the
+    /// threads people replied on since the last check (<paramref name="answered"/>) and the files the new commits changed
+    /// (<paramref name="touched"/>), an open finding gets a reply only when its thread or its file is among them.
     /// </summary>
     public static async Task<(ReviewResult Result, int Added)> ApplyAsync(IPullRequestService pullRequests, Repository repo, int pullRequestId, string? head,
-        ReviewResult posted, Recheck recheck, bool rechecks, Action<Exception> failed, CancellationToken ct)
+        ReviewResult posted, Recheck recheck, bool rechecks, Action<Exception> failed, CancellationToken ct,
+        IReadOnlySet<int>? answered = null, IReadOnlyCollection<string>? touched = null)
     {
         ArgumentNullException.ThrowIfNull(pullRequests);
         ArgumentNullException.ThrowIfNull(posted);
@@ -86,7 +91,7 @@ public static class PostedRechecks
             {
                 ReviewFindings.Fixed when was != ReviewFindings.Fixed => ($"✅ Fixed in {at}. {(string.IsNullOrWhiteSpace(item.Reply) ? "Thanks for sorting it out!" : item.Reply.Trim())}", PullRequestThreadStatus.Fixed),
                 ReviewFindings.Closed when was != ReviewFindings.Closed => (string.IsNullOrWhiteSpace(item.Reply) ? "👍 Fair point, thanks for explaining. Closing." : item.Reply.Trim().StartsWith("👍", StringComparison.Ordinal) ? item.Reply.Trim() : $"👍 {item.Reply.Trim()}", PullRequestThreadStatus.Fixed),   // accepted: resolved, like a fix
-                ReviewFindings.Open => (string.IsNullOrWhiteSpace(item.Reply) ? null : $"Still open in {at}: {item.Reply.Trim()}", was == ReviewFindings.Open ? (PullRequestThreadStatus?)null : PullRequestThreadStatus.Active),
+                ReviewFindings.Open => (string.IsNullOrWhiteSpace(item.Reply) || !MayReply(f, answered, touched) ? null : $"Still open in {at}: {item.Reply.Trim()}", was == ReviewFindings.Open ? (PullRequestThreadStatus?)null : PullRequestThreadStatus.Active),
                 _ => (null, null),
             };
             findings[item.Number - 1] = f with { Status = item.Status };
@@ -163,6 +168,23 @@ public static class PostedRechecks
         return $"🔄 **PR !{pullRequestId} re-checked at {Short(head)}:** {findings.Count(f => f.Status == ReviewFindings.Fixed)} fixed ✅, {open} open" +
             $"{(findings.Any(f => f.Status == ReviewFindings.Closed) ? $", {findings.Count(f => f.Status == ReviewFindings.Closed)} closed" : string.Empty)}" +
             $"{(added > 0 ? $", {added} new" : string.Empty)}.{(open == 0 ? " Everything is resolved 🎉" : string.Empty)}";
+    }
+
+    /// <summary>
+    /// Whether an open finding's thread gets a reply: someone replied on it, or the new commits changed its file. Without either,
+    /// the commits didn't try to fix it, and a "still open" on every thread would only be noise.
+    /// </summary>
+    private static bool MayReply(ReviewFinding f, IReadOnlySet<int>? answered, IReadOnlyCollection<string>? touched)
+    {
+        if (answered is null || touched is null)
+        {
+            return true;
+        }
+
+        return (f.Thread is { } t && answered.Contains(t))
+            || (f.File is { } file
+                ? touched.Any(c => string.Equals(c.TrimStart('/'), file.TrimStart('/'), StringComparison.OrdinalIgnoreCase))
+                : touched.Count > 0);   // a finding about the whole change: any new commit may be the fix
     }
 
     private static string Short(string? head) => head is { Length: > 0 } h ? h[..Math.Min(7, h.Length)] : "the latest head";

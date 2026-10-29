@@ -270,7 +270,7 @@ The text sent is the same everywhere: the kept and edited findings (worst first,
 the comments, each with its location.
 
 **The main message on the PR** lists each finding in a table: its status, the title, `file:line` linked to the finding's
-thread in the PR's Files tab (`…/pullrequest/{id}?_a=files&path=…&discussionId={thread}`), and **What to do**, the fix
+thread (`…/pullrequest/{id}?discussionId={thread}`, no tab: the Files tab opened blank), and **What to do**, the fix
 cut to one cell (the thread has all of it). Added 2026-10-29.
 
 **Resolving on the PR** (added 2026-10-14): a post with no findings resolves its main message as it's posted (status
@@ -282,7 +282,9 @@ finding open again in a later re-check sets both active again.
 thank-you naming what the change got right. A push-back closes a finding only once the reviewer has validated the reason in
 the code, callers, tests or docs (a reason it can't confirm doesn't hold); it then thanks the author and says why the
 reasoning holds ("👍 …"), and the thread is set to Resolved, like a fix. Otherwise the finding stays open and the reply says respectfully why, with the evidence
-(`path:line`, the code) and what would resolve it. Findings and replies are Markdown: identifiers, paths, commands and
+(`path:line`, the code) and what would resolve it. An open finding gets a reply only when someone replied on its thread
+or the new commits changed its file (any commit, for a finding about the whole change): a push that didn't try to fix it
+leaves its thread alone (added 2026-10-29). Findings and replies are Markdown: identifiers, paths, commands and
 config keys in backticks, code of more than one line in a fenced block (kept as lines on the thread; inline in the main
 message's table).
 

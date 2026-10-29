@@ -78,7 +78,7 @@ public sealed class ReviewServiceTests
         StringAssert.StartsWith(main.Text, "**Review** · 1 finding(s): 1 open, 0 fixed");
         StringAssert.Contains(main.Text, "Adds a deploy pipeline");
         StringAssert.Contains(main.Text, "| 🔴 | Readiness probe path is wrong | [`charts/api/values.yaml:12`](https://dev.azure.com/");
-        StringAssert.Contains(main.Text, "?_a=files&path=%2Fcharts%2Fapi%2Fvalues.yaml&discussionId=");
+        StringAssert.Contains(main.Text, "/pullrequest/3944?discussionId=");
         StringAssert.Contains(main.Text, ") | Use /health/ready. |");
         Assert.AreEqual(ReviewStatus.Posted, h.Store.Rows[1].Status);
         var stored = h.Store.Rows[1].Result!;
