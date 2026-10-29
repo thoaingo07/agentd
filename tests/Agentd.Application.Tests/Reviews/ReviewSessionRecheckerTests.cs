@@ -149,6 +149,8 @@ public sealed class ReviewSessionRecheckerTests
         await RecheckAsync();
 
         Assert.AreEqual("h3bbbbbb", _posts.Rows[id].Head, "the burst is reviewed once, at its last push");
+        var notice = _t.PullRequests.Replies.Single(r => r.Text.StartsWith("🔄", StringComparison.Ordinal));
+        Assert.AreEqual((_posts.Rows[id].Posted.MainThread!.Value, "🔄 **New commits**: re-checking at `h3bbbbb` (last checked at `h1`)."), (notice.Thread, notice.Text), "said on the main message, once, when it starts");
         Assert.IsTrue(_t.PullRequests.ThreadsAs.All(a => a == s_asReviewer), "the new finding's thread too");
         Assert.AreEqual(PullRequestThreadStatus.Fixed, _t.PullRequests.ThreadStatus[_posts.Rows[id].Posted.Findings[0].Thread!.Value]);
         Assert.AreEqual((3944, OneReviewer.Id, PullRequestVote.WaitingForAuthor), _t.PullRequests.Votes.Single(), "No rollback is still open");

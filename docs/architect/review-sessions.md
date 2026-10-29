@@ -454,7 +454,10 @@ a review session (`created_by = agentd-reviewer`, the review step's model), and 
 message are posted as the account's threads (`ReviewSessionSend` inside the `AdoReviewer` scope; without it, the post is
 refused rather than made as agentd). Its vote is **waiting for the author** (-5) while a blocker is open, else none (0):
 it never approves. The Send is kept, so `ReviewSessionRechecker` re-checks it after each push and each reply, as the
-account, and sets the vote again. A review a restart left unsent is sent on the next pass; a failed one is tried again on
+account, and sets the vote again. When it starts, the account posts a notice thread ("👀 **Reviewing this PR** at
+`abc1234`. My findings will be here in a few minutes."), resolved once the review is posted, or answered "⚠️ The review
+didn't finish" when it fails; a re-check after new commits starts with "🔄 **New commits**: re-checking at `def5678`" on
+the main message (added 2026-10-29). A review a restart left unsent is sent on the next pass; a failed one is tried again on
 a new push. A PR in a repository agentd doesn't know is logged once.
 
 **Following the PR (R3).** The reviewer account's review is kept even when it found nothing, and `ReviewSessionRechecker`

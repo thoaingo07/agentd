@@ -113,6 +113,7 @@ public sealed partial class ReviewOnRequest(
     internal async Task ReviewAsync(Repository repo, ReviewRequest request, ReviewerIdentity who, long? ready, CancellationToken ct)
     {
         var id = ready;
+        int? notice = null;
         if (id is null)
         {
             var started = await sessions.StartAsync(new StartReview(repo.Name.Value, PullRequestId: request.PullRequestId), CreatedBy, ct).ConfigureAwait(false);
@@ -123,12 +124,16 @@ public sealed partial class ReviewOnRequest(
             }
 
             id = started.Value!.Id;
+            notice = await NoticeAsync(repo, request.PullRequestId,
+                $"👀 **Reviewing this PR** at `{Short(started.Value.HeadCommit ?? request.SourceCommit)}`. My findings will be here in a few minutes.", ct).ConfigureAwait(false);
             await reviewer.Start(id.Value).ConfigureAwait(false);   // the run StartAsync began
         }
 
         if (await store.GetAsync(id.Value, ct).ConfigureAwait(false) is not { Status: ReviewSessionStatus.Ready } session)
         {
-            return;   // failed: its reason is on the review's page, and a new push tries again
+            // Failed: its reason is on the review's page, and a new push tries again.
+            await FollowUpAsync(repo, request.PullRequestId, notice, "⚠️ The review didn't finish. I'll try again on the next push.", PullRequestThreadStatus.Active, ct).ConfigureAwait(false);
+            return;
         }
 
         var sent = await send.SendAsync(session.Id, ReviewSessionSend.ToPullRequest, ct).ConfigureAwait(false);
@@ -137,6 +142,9 @@ public sealed partial class ReviewOnRequest(
             LogNotSent(_logger, session.Id, sent.Error!.Message);
             return;
         }
+
+        // The review is on the PR now: the notice is resolved so it folds away.
+        await FollowUpAsync(repo, request.PullRequestId, notice, null, PullRequestThreadStatus.Fixed, ct).ConfigureAwait(false);
 
         await VoteAsync(pullRequests, scope, repo, request.PullRequestId, who.Id, ReviewFeedback.Kept(session.Findings), ct).ConfigureAwait(false);
     }
@@ -153,6 +161,51 @@ public sealed partial class ReviewOnRequest(
             await pullRequests.SetVoteAsync(repo, pullRequestId, reviewerId, blocked ? PullRequestVote.WaitingForAuthor : PullRequestVote.None, ct).ConfigureAwait(false);
         }
     }
+
+    /// <summary>Posts a short notice thread on the PR as the reviewer account; null when it couldn't (the review goes on).</summary>
+    private async Task<int?> NoticeAsync(Repository repo, int pullRequestId, string text, CancellationToken ct)
+    {
+        try
+        {
+            using (scope.Begin())
+            {
+                return await pullRequests.CreateThreadAsync(repo, pullRequestId, text, null, null, ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogNoticeFailed(_logger, ex, repo.Name.Value, pullRequestId);
+            return null;
+        }
+    }
+
+    /// <summary>Replies on the notice (when <paramref name="text"/> is given) and sets its status.</summary>
+    private async Task FollowUpAsync(Repository repo, int pullRequestId, int? notice, string? text, PullRequestThreadStatus status, CancellationToken ct)
+    {
+        if (notice is not { } thread)
+        {
+            return;
+        }
+
+        try
+        {
+            using (scope.Begin())
+            {
+                if (text is not null)
+                {
+                    await pullRequests.ReplyAsync(repo, pullRequestId, thread, text, ct).ConfigureAwait(false);
+                }
+
+                await pullRequests.SetThreadStatusAsync(repo, pullRequestId, thread, status, ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogNoticeFailed(_logger, ex, repo.Name.Value, pullRequestId);
+        }
+    }
+
+    internal static string Short(string? commit) => commit is { Length: > 0 } c ? c[..Math.Min(7, c.Length)] : "its head";
 
     /// <summary>The registered repository the PR is in: its organization, project and name.</summary>
     private static Repository? Find(IReadOnlyList<Repository> repos, ReviewRequest request) =>
@@ -174,4 +227,7 @@ public sealed partial class ReviewOnRequest(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Review {SessionId} couldn't be posted as the reviewer account: {Reason}")]
     private static partial void LogNotSent(ILogger logger, long sessionId, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The reviewer account couldn't post its notice on {Repository} PR !{PullRequestId}")]
+    private static partial void LogNoticeFailed(ILogger logger, Exception exception, string repository, int pullRequestId);
 }
