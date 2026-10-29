@@ -174,11 +174,13 @@ sooner when Azure DevOps can reach the daemon:
   ([deployment.md §7.1](deployment.md)).
 - **The subscriptions** (W2): Settings → Service hooks → **Connect** (`ServiceHookSettings`) saves the hook URL
   (`Agentd:AzureDevOps:WebhookUrl`, the public origin + `/hooks/azure-devops`), makes the secret once (32 random bytes, in
-  the secret store, so the endpoint takes it without a restart), and for each project replaces the web hook subscriptions
-  that post to that URL with one per event (`IServiceHookSubscriptions`, `_apis/hooks/subscriptions`, agentd's own sign-in,
+  the secret store, so the endpoint takes it without a restart), and for each project replaces agentd's own web hook
+  subscriptions (user name `agentd`, posting to `/hooks/azure-devops` at any address, so a new address replaces the old
+  one's) with one per event (`IServiceHookSubscriptions`, `_apis/hooks/subscriptions`, agentd's own sign-in,
   minimal resource details). Projects with a registered repository get the pull request events, projects agentd picks up
   work items in get the work item events. A project that refuses (no "Edit subscriptions") is reported and doesn't stop
-  the others. Pressing Connect again repairs them; other subscriptions are never touched.
+  the others. Pressing Connect again repairs them; other subscriptions are never touched. The address is suggested from
+  `Web:PublicOrigin` only under Cloudflare Access: a Tailscale or local web address isn't reachable from Azure DevOps.
 
 | Signal | ADO source | Default reaction |
 |---|---|---|

@@ -6,7 +6,8 @@ namespace Agentd.Infrastructure.AzureDevOps;
 
 /// <summary>
 /// Web hook subscriptions (<c>_apis/hooks/subscriptions</c>, REST 7.1). The sign-in needs "Edit subscriptions" on the project
-/// (Project Administrators have it). Only subscriptions posting to agentd's URL are touched.
+/// (Project Administrators have it). Only agentd's own subscriptions are touched: user name <see cref="UserName"/> posting to
+/// <see cref="ServiceHookEvents.Path"/>, whatever the address, so a new address replaces the old one's.
 /// </summary>
 public sealed class AzureDevOpsServiceHooks(HttpClient http) : IServiceHookSubscriptions
 {
@@ -23,7 +24,7 @@ public sealed class AzureDevOpsServiceHooks(HttpClient http) : IServiceHookSubsc
             ?? throw new AdoException($"Azure DevOps has no project {project.Project} in {project.Organization}.", 404);
 
         var existing = await GetAsync(http, $"{org}/_apis/hooks/subscriptions?consumerId=webHooks&api-version={ApiVersion}", cancellationToken).ConfigureAwait(false);
-        foreach (var old in (existing?["value"]?.AsArray() ?? []).Select(s => s!).Where(s => Mine(s, projectId, url)))
+        foreach (var old in (existing?["value"]?.AsArray() ?? []).Select(s => s!).Where(s => Mine(s, projectId)))
         {
             using var deleted = await http.DeleteAsync(new Uri($"{org}/_apis/hooks/subscriptions/{Esc(old["id"]!.GetValue<string>())}?api-version={ApiVersion}", UriKind.Relative), cancellationToken).ConfigureAwait(false);
             if (!deleted.IsSuccessStatusCode && deleted.StatusCode != System.Net.HttpStatusCode.NotFound)
@@ -57,7 +58,9 @@ public sealed class AzureDevOpsServiceHooks(HttpClient http) : IServiceHookSubsc
         return eventTypes.Count;
     }
 
-    private static bool Mine(JsonNode subscription, string projectId, Uri url) =>
+    private static bool Mine(JsonNode subscription, string projectId) =>
         string.Equals(subscription["publisherInputs"]?["projectId"]?.GetValue<string>(), projectId, StringComparison.OrdinalIgnoreCase)
-        && string.Equals(subscription["consumerInputs"]?["url"]?.GetValue<string>(), url.AbsoluteUri, StringComparison.OrdinalIgnoreCase);
+        && string.Equals(subscription["consumerInputs"]?["basicAuthUsername"]?.GetValue<string>(), UserName, StringComparison.Ordinal)
+        && Uri.TryCreate(subscription["consumerInputs"]?["url"]?.GetValue<string>(), UriKind.Absolute, out var url)
+        && string.Equals(url.AbsolutePath, ServiceHookEvents.Path, StringComparison.OrdinalIgnoreCase);
 }
