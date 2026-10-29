@@ -85,7 +85,7 @@ public static class PostedRechecks
             var (reply, status) = item.Status switch
             {
                 ReviewFindings.Fixed when was != ReviewFindings.Fixed => ($"✅ Fixed in {at}. {(string.IsNullOrWhiteSpace(item.Reply) ? "Thanks for sorting it out!" : item.Reply.Trim())}", PullRequestThreadStatus.Fixed),
-                ReviewFindings.Closed when was != ReviewFindings.Closed => (string.IsNullOrWhiteSpace(item.Reply) ? "👍 Fair point, thanks for explaining. Closing." : item.Reply.Trim().StartsWith("👍", StringComparison.Ordinal) ? item.Reply.Trim() : $"👍 {item.Reply.Trim()}", PullRequestThreadStatus.Closed),
+                ReviewFindings.Closed when was != ReviewFindings.Closed => (string.IsNullOrWhiteSpace(item.Reply) ? "👍 Fair point, thanks for explaining. Closing." : item.Reply.Trim().StartsWith("👍", StringComparison.Ordinal) ? item.Reply.Trim() : $"👍 {item.Reply.Trim()}", PullRequestThreadStatus.Fixed),   // accepted: resolved, like a fix
                 ReviewFindings.Open => (string.IsNullOrWhiteSpace(item.Reply) ? null : $"Still open in {at}: {item.Reply.Trim()}", was == ReviewFindings.Open ? (PullRequestThreadStatus?)null : PullRequestThreadStatus.Active),
                 _ => (null, null),
             };

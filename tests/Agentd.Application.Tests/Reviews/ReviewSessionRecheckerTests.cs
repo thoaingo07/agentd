@@ -88,7 +88,7 @@ public sealed class ReviewSessionRecheckerTests
         await RecheckAsync();
 
         StringAssert.Contains(_agent.Turns.Single().Prompt, "reply from Dev One: Added the down script.");
-        Assert.AreEqual(PullRequestThreadStatus.Closed, _t.PullRequests.ThreadStatus[102]);
+        Assert.AreEqual(PullRequestThreadStatus.Fixed, _t.PullRequests.ThreadStatus[102], "an accepted push-back is resolved too");
         Assert.AreEqual(PullRequestThreadStatus.Fixed, _t.PullRequests.ThreadStatus[104], "nothing open: resolved");
         StringAssert.Contains(_t.PullRequests.Edited[104], "all resolved ✅");
         Assert.IsTrue(ReviewFindings.AllResolved(_posts.Rows[id].Posted));

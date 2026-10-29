@@ -281,7 +281,7 @@ finding open again in a later re-check sets both active again.
 **How a re-check answers** (added 2026-10-29): a fixed finding gets "✅ Fixed in `abc1234`." with a short, encouraging
 thank-you naming what the change got right. A push-back closes a finding only once the reviewer has validated the reason in
 the code, callers, tests or docs (a reason it can't confirm doesn't hold); it then thanks the author and says why the
-reasoning holds ("👍 …"). Otherwise the finding stays open and the reply says respectfully why, with the evidence
+reasoning holds ("👍 …"), and the thread is set to Resolved, like a fix. Otherwise the finding stays open and the reply says respectfully why, with the evidence
 (`path:line`, the code) and what would resolve it. Findings and replies are Markdown: identifiers, paths, commands and
 config keys in backticks, code of more than one line in a fenced block (kept as lines on the thread; inline in the main
 message's table).
