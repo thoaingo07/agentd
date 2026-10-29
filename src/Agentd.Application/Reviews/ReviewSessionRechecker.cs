@@ -150,7 +150,7 @@ public sealed partial class ReviewSessionRechecker(
         using (asReviewer ? reviewer!.Begin() : actor?.Begin(person))
         {
             applied = await PostedRechecks.ApplyAsync(pullRequests, repo, post.PullRequestId, head, posted, recheck, rechecks: true,
-                ex => LogPostFailed(_logger, ex, session.Id), ct).ConfigureAwait(false);
+                ex => LogPostFailed(_logger, ex, session.Id), ct, fresh.Select(c => c.ThreadId).ToHashSet(), await TouchedAsync(repo, post.Head, head, ct).ConfigureAwait(false)).ConfigureAwait(false);
         }
 
         await posts.UpdateAsync(session.Id, applied.Result, head, Entry(head, applied.Result, applied.Added, null), ct).ConfigureAwait(false);
@@ -158,6 +158,24 @@ public sealed partial class ReviewSessionRechecker(
         {
             var who = await accounts.WhoAsync(repo.AzureDevOps.Organization, ct).ConfigureAwait(false);
             await ReviewOnRequest.VoteAsync(pullRequests, reviewer!, repo, post.PullRequestId, who.Id, head, applied.Result.Findings, ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The files changed from <paramref name="from"/> to <paramref name="to"/> (none when the head didn't move; null when git can't tell).</summary>
+    private async Task<IReadOnlyCollection<string>?> TouchedAsync(Repository repo, string? from, string to, CancellationToken ct)
+    {
+        if (from is null || from == to)
+        {
+            return from is null ? null : [];
+        }
+
+        try
+        {
+            return (await worktrees.DiffCommitsAsync(repo, from, to, 0, ct).ConfigureAwait(false)).Files;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;   // can't tell: the agent's reply goes up as before
         }
     }
 
