@@ -150,12 +150,35 @@ public sealed class AzureDevOpsPullRequests(HttpClient http) : IPullRequestServi
             pr["createdBy"]?["displayName"]?.GetValue<string>() ?? "someone",
             Branch(pr["sourceRefName"]),
             Branch(pr["targetRefName"]),
-            pr["lastMergeSourceCommit"]?["commitId"]?.GetValue<string>() ?? throw new AdoException($"Pull request {pullRequestId} has no source commit."),
+            await HeadAsync(repository, pullRequestId, pr, cancellationToken).ConfigureAwait(false),
             pr["status"]?.GetValue<string>() switch { "completed" => PullRequestStatus.Completed, "abandoned" => PullRequestStatus.Abandoned, _ => PullRequestStatus.Active },
             pr["isDraft"]?.GetValue<bool>() ?? false,
             Ref(repository, pullRequestId).Url,
             await LinkedWorkItemsAsync(repository, pullRequestId, cancellationToken).ConfigureAwait(false),
             pr["mergeStatus"]?.GetValue<string>());
+    }
+
+    /// <summary>
+    /// The PR's head: the source commit of its latest push (iteration). <c>lastMergeSourceCommit</c> is the head of the last
+    /// merge Azure DevOps computed, and while the PR has conflicts it stops recomputing, so that commit stays behind every push
+    /// after it. It's the fallback when the iterations can't be read.
+    /// </summary>
+    private async Task<string> HeadAsync(Repository repository, int pullRequestId, JsonNode pr, CancellationToken ct)
+    {
+        try
+        {
+            var iterations = await AdoHttp.GetAsync(http, $"{Base(repository)}/pullrequests/{pullRequestId}/iterations?api-version={ApiVersion}", ct).ConfigureAwait(false);
+            if ((iterations?["value"] as JsonArray ?? []).OfType<JsonNode>().MaxBy(i => i["id"]?.GetValue<int>() ?? 0)?["sourceRefCommit"]?["commitId"]?.GetValue<string>() is { Length: > 0 } head)
+            {
+                return head;
+            }
+        }
+        catch (AdoException)
+        {
+            // The merge's source commit below.
+        }
+
+        return pr["lastMergeSourceCommit"]?["commitId"]?.GetValue<string>() ?? throw new AdoException($"Pull request {pullRequestId} has no source commit.");
     }
 
     /// <summary>The PR's linked work items; best effort (a review works without them).</summary>
