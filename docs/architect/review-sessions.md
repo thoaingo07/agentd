@@ -208,6 +208,9 @@ Delivery (one PR each, under 1000 lines):
 
 **The pipeline:**
 1. `git fetch` in the repository's bare clone (agentd's SSH key), resolve and pin `base` and `head`.
+   A PR's `head` is the source commit of its latest push (its last iteration), not `lastMergeSourceCommit`: Azure DevOps
+   stops recomputing the merge while a PR has conflicts, so that commit stays behind every later push (fixed
+   2026-11-02, after a release PR with conflicts was re-checked at an old commit).
 2. A read-only checkout of `head` (`worktrees/<repo>/review-<id>`), as `!review` does today.
 3. The reviewer turn: the server's Claude (or the review step's profile) with `ReviewRules`, the diff, and the repository's `AGENTS.md` (or
    `CLAUDE.md`) and the `AGENTS.md` (or `CLAUDE.md`) of the folders the change touches, from the base commit, in the prompt ([ai-sdlc-kit.md §3.1](ai-sdlc-kit.md); `.agentd/` rules

@@ -106,6 +106,37 @@ public sealed class PullRequestReviewTests
     }
 
     [TestMethod]
+    public async Task The_head_is_the_latest_push_even_when_conflicts_keep_the_merge_commit_behind()
+    {
+        // Azure DevOps stops recomputing the merge while a PR has conflicts: lastMergeSourceCommit stays at the old push.
+        var ado = new FakeAdo()
+            .On(HttpMethod.Get, PrPath, HttpStatusCode.OK, """
+                { "pullRequestId": 3935, "title": "Release", "status": "active", "sourceRefName": "refs/heads/develop", "targetRefName": "refs/heads/master",
+                  "lastMergeSourceCommit": { "commitId": "5909425b8" }, "mergeStatus": "conflicts" }
+                """)
+            .On(HttpMethod.Get, PrPath + "/iterations", HttpStatusCode.OK, """
+                { "value": [ { "id": 14, "sourceRefCommit": { "commitId": "5909425b8" } }, { "id": 16, "sourceRefCommit": { "commitId": "2180b992" } },
+                             { "id": 15, "sourceRefCommit": { "commitId": "205d1d76" } } ] }
+                """)
+            .On(HttpMethod.Get, PrPath + "/workitems", HttpStatusCode.OK, """{ "value": [] }""");
+
+        Assert.AreEqual("2180b992", (await new AzureDevOpsPullRequests(ado.Client()).GetAsync(s_repo, 3935, default))!.SourceCommit);
+    }
+
+    [TestMethod]
+    public async Task The_merge_source_commit_is_the_head_when_the_iterations_cant_be_read()
+    {
+        var ado = new FakeAdo()
+            .On(HttpMethod.Get, PrPath, HttpStatusCode.OK, """
+                { "pullRequestId": 3935, "title": "Health", "status": "active", "lastMergeSourceCommit": { "commitId": "4c1e1a7b2d" } }
+                """)
+            .On(HttpMethod.Get, PrPath + "/iterations", HttpStatusCode.Forbidden, "{}")
+            .On(HttpMethod.Get, PrPath + "/workitems", HttpStatusCode.OK, """{ "value": [] }""");
+
+        Assert.AreEqual("4c1e1a7b2d", (await new AzureDevOpsPullRequests(ado.Client()).GetAsync(s_repo, 3935, default))!.SourceCommit);
+    }
+
+    [TestMethod]
     public async Task A_new_thread_is_anchored_to_the_file_and_line_and_marked_as_agentds()
     {
         var ado = new FakeAdo().On(HttpMethod.Post, PrPath + "/threads", HttpStatusCode.OK, """{ "id": 77 }""");
