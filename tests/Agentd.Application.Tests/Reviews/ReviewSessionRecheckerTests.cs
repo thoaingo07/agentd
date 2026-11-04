@@ -135,6 +135,90 @@ public sealed class ReviewSessionRecheckerTests
         Assert.HasCount(1, _agent.Turns);
     }
 
+    private const string AllRechecked = """
+        ```review-recheck
+        {"findings":[{"n":1,"status":"fixed","reply":null},{"n":2,"status":"open","reply":null}]}
+        ```
+        """;
+
+    [TestMethod]
+    public async Task A_recheck_that_couldnt_update_the_pr_isnt_done_and_is_tried_again_later()
+    {
+        var id = await ReviewerSentAsync();
+        Push("h2aaaaaa");
+        _t.PullRequests.FailReply = text => text.StartsWith('✅');
+        _agent.Replies.Enqueue(AllRechecked);
+
+        await SettledRecheckAsync();
+
+        var kept = _posts.Rows[id];
+        Assert.AreEqual("h1", kept.Head, "the push isn't done");
+        Assert.AreNotEqual(ReviewFindings.Fixed, kept.Posted.Findings[0].Status, "the PR doesn't say fixed, so neither does the record");
+        StringAssert.Contains(kept.Rechecks.Single().Problem, "1 update(s) to the PR failed");
+        Assert.IsEmpty(_t.PullRequests.Votes, "the vote waits for the PR to be up to date");
+
+        _t.PullRequests.FailReply = null;
+        await RecheckAsync();
+        Assert.HasCount(1, _agent.Turns, "each try is a whole turn, so it waits");
+
+        _t.Clock.UtcNow += ReviewSessionRechecker.PostRetryDelay;
+        _agent.Replies.Enqueue(AllRechecked);
+        await RecheckAsync();
+
+        Assert.HasCount(2, _agent.Turns);
+        Assert.AreEqual("h2aaaaaa", _posts.Rows[id].Head);
+        Assert.AreEqual(ReviewFindings.Fixed, _posts.Rows[id].Posted.Findings[0].Status);
+        Assert.IsTrue(_t.PullRequests.Replies.Any(r => r.Text.StartsWith('✅')), "the author sees the fix");
+        Assert.AreEqual(1, _t.PullRequests.Replies.Count(r => r.Text.StartsWith("🔄", StringComparison.Ordinal)), "new commits are announced once");
+        Assert.HasCount(1, _t.PullRequests.Votes);
+    }
+
+    [TestMethod]
+    public async Task A_recheck_that_never_reaches_the_pr_moves_on_after_its_last_try()
+    {
+        var id = await ReviewerSentAsync();
+        Push("h2aaaaaa");
+        _t.PullRequests.FailReply = text => text.StartsWith('✅');
+        _agent.Replies.Enqueue(AllRechecked);
+        await SettledRecheckAsync();
+
+        for (var tryNumber = 2; tryNumber <= ReviewSessionRechecker.MaxPostTries; tryNumber++)
+        {
+            _t.Clock.UtcNow += ReviewSessionRechecker.PostRetryDelay;
+            _agent.Replies.Enqueue(AllRechecked);
+            await RecheckAsync();
+        }
+
+        Assert.AreEqual("h2aaaaaa", _posts.Rows[id].Head, "not tried forever");
+        Assert.AreNotEqual(ReviewFindings.Fixed, _posts.Rows[id].Posted.Findings[0].Status, "still what the PR shows");
+        Assert.HasCount(ReviewSessionRechecker.MaxPostTries, _agent.Turns);
+
+        _t.Clock.UtcNow += ReviewSessionRechecker.PostRetryDelay;
+        await RecheckAsync();
+        Assert.HasCount(ReviewSessionRechecker.MaxPostTries, _agent.Turns);
+    }
+
+    [TestMethod]
+    public async Task No_turn_is_spent_while_the_reviewer_account_cant_sign_in()
+    {
+        var id = await ReviewerSentAsync();
+        Push("h2aaaaaa");
+        _accounts.Failure = new InvalidOperationException("ClientSecret isn't set.");
+
+        await SettledRecheckAsync();
+        await Task.Delay(50);
+
+        Assert.IsEmpty(_agent.Turns);
+        Assert.AreEqual("h1", _posts.Rows[id].Head, "the push still waits");
+
+        _accounts.Failure = null;
+        _agent.Replies.Enqueue(AllRechecked);
+        await RecheckAsync();
+
+        Assert.HasCount(1, _agent.Turns, "picked up once it can");
+        Assert.AreEqual("h2aaaaaa", _posts.Rows[id].Head);
+    }
+
     [TestMethod]
     public async Task Without_kept_findings_nothing_is_kept_to_recheck()
     {
@@ -273,7 +357,7 @@ public sealed class ReviewSessionRecheckerTests
         _t.PullRequests.Details[3944] = new PullRequestDetails(3944, "Deploy", null, "Dev", "ai/x", "develop", "h1", PullRequestStatus.Active, false, new Uri("https://dev.azure.com/o/p/_git/sysmin/pullrequest/3944"));
         var id = await ReadyAsync(ReviewOnRequest.CreatedBy);
         Assert.IsTrue((await new ReviewSessionSend(_store, _t.Registry, _t.PullRequests, posts: _posts, reviewer: reviewer).SendAsync(id, ReviewSessionSend.ToPullRequest, default)).IsSuccess);
-        _rechecker = new(_store, _posts, _t.Registry, _t.PullRequests, _t.Worktrees, _agent, NullLogger<ReviewSessionRechecker>.Instance, null, OnBehalf(), _actor, reviewer, new OneReviewer(), _t.Clock);
+        _rechecker = new(_store, _posts, _t.Registry, _t.PullRequests, _t.Worktrees, _agent, NullLogger<ReviewSessionRechecker>.Instance, null, OnBehalf(), _actor, reviewer, _accounts, _t.Clock);
         return id;
     }
 
@@ -285,13 +369,19 @@ public sealed class ReviewSessionRecheckerTests
         await RecheckAsync();
     }
 
+    private readonly OneReviewer _accounts = new();
+
     private sealed class OneReviewer : IReviewerAccounts
     {
+        public Exception? Failure { get; set; }
+
         public static readonly Guid Id = Guid.Parse("99999999-8888-7777-6666-555555555555");
 
         public IReadOnlyList<string> Organizations { get; } = ["ermsystem"];
 
-        public Task<ReviewerIdentity> WhoAsync(string organization, CancellationToken cancellationToken) => Task.FromResult(new ReviewerIdentity(organization, Id, "agentd-reviewer"));
+        public Task<ReviewerIdentity> WhoAsync(string organization, CancellationToken cancellationToken) => Failure is { } failure
+            ? Task.FromException<ReviewerIdentity>(failure)
+            : Task.FromResult(new ReviewerIdentity(organization, Id, "agentd-reviewer"));
     }
 
     private async Task<long> SentAsync()

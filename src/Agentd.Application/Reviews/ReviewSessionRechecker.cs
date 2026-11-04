@@ -36,7 +36,14 @@ public sealed partial class ReviewSessionRechecker(
 {
     private readonly ConcurrentDictionary<long, Task> _running = new();
     private readonly ConcurrentDictionary<long, (string Head, DateTimeOffset Since)> _pushes = new();
+    private readonly ConcurrentDictionary<long, (int Tries, DateTimeOffset At)> _postRetries = new();
     private readonly ILogger _logger = logger ?? NullLogger<ReviewSessionRechecker>.Instance;
+
+    /// <summary>How long a re-check whose PR updates failed waits before its next try: each try is a whole agent turn.</summary>
+    public static readonly TimeSpan PostRetryDelay = TimeSpan.FromMinutes(15);
+
+    /// <summary>The tries a re-check gets at one head when the PR can't be updated; then it moves on, as the history says.</summary>
+    public const int MaxPostTries = 3;
 
     /// <summary>One pass over the open Sends: done when their PR closed, a re-check when something changed (one at a time per Send).</summary>
     public async Task MonitorAsync(CancellationToken ct)
@@ -66,6 +73,7 @@ public sealed partial class ReviewSessionRechecker(
 
                 await posts.DoneAsync(post.SessionId, ct).ConfigureAwait(false);
                 _pushes.TryRemove(post.SessionId, out _);
+                _postRetries.TryRemove(post.SessionId, out _);
                 continue;
             }
 
@@ -85,7 +93,9 @@ public sealed partial class ReviewSessionRechecker(
 
             var comments = await pullRequests.ListCommentsAsync(repo, post.PullRequestId, ct).ConfigureAwait(false);
             var fresh = comments.Where(c => threads.Contains(c.ThreadId) && (post.Posted.RepliesSeenUntil is not { } seen || c.PublishedAt > seen)).ToList();
-            if (moved || fresh.Count > 0)
+            if ((moved || fresh.Count > 0)
+                && !(_postRetries.TryGetValue(post.SessionId, out var retry) && Now < retry.At)
+                && (!own || await CanSignInAsync(repo, post.SessionId, ct).ConfigureAwait(false)))
             {
                 _ = Start(session, repo, post, pr.SourceCommit, comments);
             }
@@ -117,7 +127,8 @@ public sealed partial class ReviewSessionRechecker(
         var fresh = comments.Where(c => post.Posted.RepliesSeenUntil is not { } seen || c.PublishedAt > seen).ToList();
         var posted = comments.Count == 0 ? post.Posted : post.Posted with { RepliesSeenUntil = comments.Max(c => c.PublishedAt) };
         // The reviewer account says it's on new commits, in its main message's thread (a reply alone needs no notice).
-        var own = session.CreatedBy == ReviewOnRequest.CreatedBy && reviewer is not null && post.Posted.MainThread is not null && head != post.Head;
+        var own = session.CreatedBy == ReviewOnRequest.CreatedBy && reviewer is not null && post.Posted.MainThread is not null && head != post.Head
+            && !_postRetries.ContainsKey(session.Id);
         if (own)
         {
             await NoticeAsync(repo, post, $"🔄 **New commits**: re-checking at `{ReviewOnRequest.Short(head)}` (last checked at `{ReviewOnRequest.Short(post.Head)}`).", ct).ConfigureAwait(false);
@@ -147,13 +158,32 @@ public sealed partial class ReviewSessionRechecker(
         var asReviewer = session.CreatedBy == ReviewOnRequest.CreatedBy && reviewer is not null;
         var person = asReviewer || onBehalf is null || actor is null ? null : await onBehalf.ForWebLoginAsync(session.CreatedBy, ct).ConfigureAwait(false);
         (ReviewResult Result, int Added) applied;
+        var failures = 0;
         using (asReviewer ? reviewer!.Begin() : actor?.Begin(person))
         {
             applied = await PostedRechecks.ApplyAsync(pullRequests, repo, post.PullRequestId, head, posted, recheck, rechecks: true,
-                ex => LogPostFailed(_logger, ex, session.Id), ct, fresh.Select(c => c.ThreadId).ToHashSet(), await TouchedAsync(repo, post.Head, head, ct).ConfigureAwait(false)).ConfigureAwait(false);
+                ex =>
+                {
+                    failures++;
+                    LogPostFailed(_logger, ex, session.Id);
+                }, ct, fresh.Select(c => c.ThreadId).ToHashSet(), await TouchedAsync(repo, post.Head, head, ct).ConfigureAwait(false)).ConfigureAwait(false);
         }
 
-        await posts.UpdateAsync(session.Id, applied.Result, head, Entry(head, applied.Result, applied.Added, null), ct).ConfigureAwait(false);
+        var problemPosting = failures > 0 ? $"{failures} update(s) to the PR failed" : null;
+        if (failures > 0)
+        {
+            var tries = (_postRetries.TryGetValue(session.Id, out var last) ? last.Tries : 0) + 1;
+            if (tries < MaxPostTries)
+            {
+                // Not done: the head stays, so the next try sees this push and these replies again, and the findings that reached the PR keep their status.
+                _postRetries[session.Id] = (tries, Now + PostRetryDelay);
+                await posts.UpdateAsync(session.Id, applied.Result with { RepliesSeenUntil = post.Posted.RepliesSeenUntil }, post.Head, Entry(head, applied.Result, applied.Added, problemPosting), ct).ConfigureAwait(false);
+                return;
+            }
+        }
+
+        _postRetries.TryRemove(session.Id, out _);
+        await posts.UpdateAsync(session.Id, applied.Result, head, Entry(head, applied.Result, applied.Added, problemPosting), ct).ConfigureAwait(false);
         if (asReviewer && accounts is not null)
         {
             var who = await accounts.WhoAsync(repo.AzureDevOps.Organization, ct).ConfigureAwait(false);
@@ -195,10 +225,32 @@ public sealed partial class ReviewSessionRechecker(
         }
     }
 
+    /// <summary>Whether the reviewer account can sign in: a turn that can't post its result would only be spent. Tried again next pass.</summary>
+    private async Task<bool> CanSignInAsync(Repository repo, long sessionId, CancellationToken ct)
+    {
+        if (accounts is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            await accounts.WhoAsync(repo.AzureDevOps.Organization, ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogPostFailed(_logger, ex, sessionId);
+            return false;
+        }
+    }
+
+    private DateTimeOffset Now => clock?.UtcNow ?? DateTimeOffset.UtcNow;
+
     /// <summary>Whether <paramref name="head"/> has been the PR's head for the quiet period (the first time it's seen starts it).</summary>
     private bool Settled(long sessionId, string head)
     {
-        var now = clock?.UtcNow ?? DateTimeOffset.UtcNow;
+        var now = Now;
         var seen = _pushes.AddOrUpdate(sessionId, (head, now), (_, s) => s.Head == head ? s : (head, now));
         return now - seen.Since >= ReviewOnRequest.QuietPeriod;
     }
