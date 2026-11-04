@@ -71,6 +71,7 @@ public interface IMessagingProvider
     Task                  EditAsync(MessageRef message, OutboundMessage replacement, CancellationToken ct);   // no-op if !SupportsEditing
     Task                  CloseConversationAsync(ConversationRef conversation, string reason, CancellationToken ct);
     Uri?                  GetLink(ConversationRef conversation);
+    Task                  AnnounceAsync(OutboundMessage message, CancellationToken ct);   // the main channel, outside any job's thread; default no-op
     Task<ProviderHealth>  CheckHealthAsync(CancellationToken ct);
 }
 

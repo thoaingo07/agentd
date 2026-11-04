@@ -141,6 +141,7 @@ Admins can set the artifact storage in **Settings → Artifacts** too: the S3 AP
 | `Claude:Model` | (the CLI's default) | the model for jobs |
 | `Jobs:Steps:<step>:Model` · `…:Effort` | (`Claude:Model`) | a model and effort per step: `plan`, `implement`, `fix`, `handoff` (see below) |
 | `Messaging:Providers:Discord:AllowEveryone` | `false` | accept messages from everyone who can post in the channel, not just `Users` |
+| `Messaging:Providers:Discord:AnnounceStart` | `false` | post "agentd is back online" in the channel once agentd has been up for a minute after starting |
 | `Web:Urls` | `http://127.0.0.1:7780` | where the web UI and API listen (always a loopback address, e.g. `127.0.0.1`) |
 
 ## A model per step

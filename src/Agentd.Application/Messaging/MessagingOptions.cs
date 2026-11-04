@@ -38,6 +38,9 @@ public sealed class MessagingProviderSettings
     /// their name and roles, and a listed user marked inactive stays blocked. Off by default.
     /// </summary>
     public bool AllowEveryone { get; set; }
+
+    /// <summary>Say so in the provider's main channel once agentd has been up for a minute after starting. Off by default.</summary>
+    public bool AnnounceStart { get; set; }
 }
 
 /// <summary>Fails startup on messaging configuration that cannot work.</summary>

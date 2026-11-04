@@ -35,6 +35,9 @@ public interface IMessagingProvider
     /// <summary>A link that opens the conversation in the platform's client, when it has one.</summary>
     Uri? GetLink(ConversationRef conversation);
 
+    /// <summary>Posts a notice to the provider's main channel, outside any job's thread. A no-op when it has no such channel.</summary>
+    Task AnnounceAsync(OutboundMessage message, CancellationToken cancellationToken) => Task.CompletedTask;
+
     /// <summary>Connectivity and credentials check (dashboard health, <c>agentd doctor</c>).</summary>
     Task<ProviderHealth> CheckHealthAsync(CancellationToken cancellationToken);
 }
