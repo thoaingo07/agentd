@@ -51,6 +51,12 @@ public sealed class DiscordMessagingProvider(DiscordRest rest, IOptions<DiscordO
         return new MessageRef(conversation, id);
     }
 
+    public async Task AnnounceAsync(OutboundMessage message, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        await PostAsync(options.Value.ChannelId, message, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task EditAsync(MessageRef message, OutboundMessage replacement, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);

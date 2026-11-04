@@ -32,6 +32,18 @@ public sealed class DiscordProviderTests : IDisposable
     }
 
     [TestMethod]
+    public async Task An_announcement_goes_to_the_main_channel_and_pings_nobody()
+    {
+        _discord.Respond(HttpMethod.Post, "channels/555/messages", """{"id":"m9"}""");
+
+        await Provider().AnnounceAsync(new OutboundMessage(MessageKind.Info, "back online"), default);
+
+        Assert.AreEqual("channels/555/messages", _discord.Requests.Single().Path);
+        StringAssert.Contains(_discord.Body(0)["content"]!.GetValue<string>(), "back online");
+        Assert.AreEqual(0, _discord.Body(0)["allowed_mentions"]!["parse"]!.AsArray().Count);
+    }
+
+    [TestMethod]
     public async Task Every_message_disables_mentions_and_options_become_numbers()
     {
         _discord.Respond(HttpMethod.Post, "channels/t1/messages", """{"id":"m2"}""");
