@@ -69,7 +69,8 @@ public static class PostedRechecks
 
     /// <summary>
     /// Updates the PR for <paramref name="recheck"/> at <paramref name="head"/>: returns the findings with their new statuses
-    /// (new ones added) and how many were new. A write that fails is reported to <paramref name="failed"/> and skipped. Given the
+    /// (new ones added) and how many were new. A write that fails is reported to <paramref name="failed"/> and skipped, and its
+    /// finding keeps its status, so the record never says more than the PR shows. Given the
     /// threads people replied on since the last check (<paramref name="answered"/>) and the files the new commits changed
     /// (<paramref name="touched"/>), an open finding gets a reply only when its thread or its file is among them.
     /// </summary>
@@ -94,9 +95,9 @@ public static class PostedRechecks
                 ReviewFindings.Open => (string.IsNullOrWhiteSpace(item.Reply) || !MayReply(f, answered, touched) ? null : $"Still open in {at}: {item.Reply.Trim()}", was == ReviewFindings.Open ? (PullRequestThreadStatus?)null : PullRequestThreadStatus.Active),
                 _ => (null, null),
             };
-            findings[item.Number - 1] = f with { Status = item.Status };
             if (f.Thread is not { } thread)
             {
+                findings[item.Number - 1] = f with { Status = item.Status };
                 continue;
             }
 
@@ -111,6 +112,8 @@ public static class PostedRechecks
                 {
                     await pullRequests.SetThreadStatusAsync(repo, pullRequestId, thread, s, ct).ConfigureAwait(false);
                 }
+
+                findings[item.Number - 1] = f with { Status = item.Status };
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

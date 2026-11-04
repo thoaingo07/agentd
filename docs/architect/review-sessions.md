@@ -475,7 +475,9 @@ reply, as the account, and sets the vote and status again. When it starts, the a
 **Reviewing this PR** at `abc1234`. My findings will be here in a few minutes."), resolved once the review is posted, or
 answered "⚠️ The review didn't finish" when it fails; a re-check after new commits starts with "🔄 **New commits**:
 re-checking at `def5678`" on the main message (added 2026-10-29). A review a restart left unsent is sent on the next pass; a failed one is tried again on
-a new push. A PR in a repository agentd doesn't know is logged once.
+a new push. A re-check whose updates to the PR fail doesn't count as done (changed 2026-11-04): a finding keeps its status unless its
+reply and thread status reached the PR, the head stays, and it's tried again 15 minutes later, at most 3 tries for a head; then it moves on, with the
+failure in the history. While the account can't sign in, no agent turn is spent. A PR in a repository agentd doesn't know is logged once.
 
 **Following the PR (R3).** The reviewer account's review is kept even when it found nothing, and `ReviewSessionRechecker`
 treats it apart from a person's Send:

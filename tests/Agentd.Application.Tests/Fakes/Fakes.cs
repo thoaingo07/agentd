@@ -496,8 +496,16 @@ internal sealed class FakePullRequests : IPullRequestService
     public Task<IReadOnlyList<PullRequestComment>> ListCommentsAsync(Repository repository, int pullRequestId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<PullRequestComment>>(Comments.ToList());
 
+    /// <summary>A reply this says yes to fails, the way Azure DevOps would refuse it.</summary>
+    public Func<string, bool>? FailReply { get; set; }
+
     public Task ReplyAsync(Repository repository, int pullRequestId, int threadId, string text, CancellationToken cancellationToken)
     {
+        if (FailReply?.Invoke(text) == true)
+        {
+            return Task.FromException(new InvalidOperationException("Azure DevOps answered 401."));
+        }
+
         Replies.Add((pullRequestId, threadId, text));
         RepliesAs.Add(ActingAs?.Invoke());
         return Task.CompletedTask;
