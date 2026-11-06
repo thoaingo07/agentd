@@ -49,6 +49,21 @@ public sealed class ClaudeOptionsTests
     }
 
     [TestMethod]
+    [DataRow(Agentd.Application.Ideas.ThreadTurnKind.Review, ClaudeBrainstormAgent.ReviewMaxTurns)]
+    [DataRow(Agentd.Application.Ideas.ThreadTurnKind.ReviewSession, ClaudeBrainstormAgent.ReviewMaxTurns)]
+    [DataRow(Agentd.Application.Ideas.ThreadTurnKind.ReviewAsk, ClaudeBrainstormAgent.MaxTurns)]
+    [DataRow(Agentd.Application.Ideas.ThreadTurnKind.Chat, ClaudeBrainstormAgent.MaxTurns)]
+    [DataRow(Agentd.Application.Ideas.ThreadTurnKind.Brainstorm, ClaudeBrainstormAgent.MaxTurns)]
+    public void Reviews_get_more_turns_than_other_thread_turns(Agentd.Application.Ideas.ThreadTurnKind kind, int expected)
+    {
+        var args = ClaudeBrainstormAgent.Args(new Agentd.Application.Ideas.BrainstormTurn(1, "/wt", Guid.NewGuid(), false, "hi", Kind: kind), new ClaudeOptions()).ToList();
+        var wrapUp = ClaudeBrainstormAgent.Args(new Agentd.Application.Ideas.BrainstormTurn(1, "/wt", Guid.NewGuid(), true, "hi", Kind: kind), new ClaudeOptions(), maxTurns: 5).ToList();
+
+        Assert.AreEqual(expected.ToString(System.Globalization.CultureInfo.InvariantCulture), args[args.IndexOf("--max-turns") + 1]);
+        Assert.AreEqual("5", wrapUp[wrapUp.IndexOf("--max-turns") + 1]);
+    }
+
+    [TestMethod]
     public void Review_turns_get_the_reviewer_instructions_and_stay_read_only()
     {
         var turn = new Agentd.Application.Ideas.BrainstormTurn(7, "/wt", Guid.NewGuid(), true, "review PR 12", "sonnet", null, Agentd.Application.Ideas.ThreadTurnKind.Review);

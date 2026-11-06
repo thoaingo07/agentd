@@ -217,7 +217,11 @@ Delivery (one PR each, under 1000 lines):
    come with the kit). For a PR, the prompt also has its description and the open comment threads ("already raised,
    don't repeat them"). A chat `!review`, the review page and the reviewer account on the PR build this from the same
    code (`PullRequestReviewContext`, decided 2026-10-29), so they review alike; only the request line and where the
-   findings go differ. Findings arrive as JSON (today's format) and stream into the session. What it's measured against
+   findings go differ. Findings arrive as JSON (today's format) and stream into the session. A review turn (chat
+   `!review` or page) may take 150 agent turns (`ClaudeBrainstormAgent.ReviewMaxTurns`; other thread turns keep 40). If
+   it still runs out, the same session gets one short follow-up (5 turns) asking for the findings it has verified, so
+   the work isn't lost; a failure then says it ran out of turns (raised 2026-11-05, after large PRs at max effort
+   failed every review at 40). What it's measured against
    (added 2026-10-12, the same for a chat `!review`):
    - **the team's review guide**: `ReviewRules` has the reviewer read `docs/reviewers/README.md` first when the
      repository has one, with the files it points to; a requirement it states counts as a finding (area

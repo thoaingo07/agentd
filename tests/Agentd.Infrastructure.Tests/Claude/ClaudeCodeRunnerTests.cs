@@ -246,6 +246,55 @@ public sealed class ClaudeCodeRunnerTests
     }
 
     [TestMethod]
+    public async Task A_review_that_runs_out_of_turns_is_asked_for_its_findings_in_the_same_session()
+    {
+        var log = new RecordingPromptLog();
+        var agent = new ClaudeBrainstormAgent(Options.Create(new ClaudeOptions
+        {
+            Binary = Script("""
+                printf '%s\n' "$@" > "$OUT/args-$(ls "$OUT" | grep -c '^args-').txt"
+                if [[ "$*" == *"--resume"* ]]; then
+                  echo '{"type":"result","subtype":"success","is_error":false,"result":"Findings so far","num_turns":2}'
+                else
+                  echo '{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":151}'
+                fi
+                """),
+            TranscriptRoot = Path.Combine(_dir, "logs"),
+        }), new PromptRecorder(log));
+        var session = Guid.NewGuid();
+
+        var reply = await agent.RunAsync(new Application.Ideas.BrainstormTurn(7, _dir, session, false, "Review !4070", Kind: Application.Ideas.ThreadTurnKind.Review), default);
+
+        Assert.AreEqual("Findings so far", reply.Text);
+        var first = File.ReadAllLines(Path.Combine(_dir, "args-0.txt")).ToList();
+        var wrapUp = File.ReadAllLines(Path.Combine(_dir, "args-1.txt")).ToList();
+        Assert.IsFalse(File.Exists(Path.Combine(_dir, "args-2.txt")), "one follow-up, not a loop");
+        Assert.AreEqual("150", first[first.IndexOf("--max-turns") + 1]);
+        Assert.AreEqual((ClaudeBrainstormAgent.WrapUpPrompt, session.ToString(), "5"),
+            (wrapUp[wrapUp.IndexOf("-p") + 1], wrapUp[wrapUp.IndexOf("--resume") + 1], wrapUp[wrapUp.IndexOf("--max-turns") + 1]));
+        Assert.AreEqual(("ok", "Findings so far"), (log.Finished.Single().Outcome, log.Finished.Single().Reply), "one turn in the prompt log");
+    }
+
+    [TestMethod]
+    public async Task A_chat_that_runs_out_of_turns_says_so_and_isnt_run_again()
+    {
+        var agent = new ClaudeBrainstormAgent(Options.Create(new ClaudeOptions
+        {
+            Binary = Script("""
+                echo run >> "$OUT/runs.txt"
+                echo '{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":41}'
+                """),
+            TranscriptRoot = Path.Combine(_dir, "logs"),
+        }));
+
+        var reply = await agent.RunAsync(new Application.Ideas.BrainstormTurn(7, _dir, Guid.NewGuid(), false, "hi", Kind: Application.Ideas.ThreadTurnKind.Chat), default);
+
+        Assert.IsNull(reply.Text);
+        Assert.AreEqual("the agent ran out of turns (40) before it answered", reply.Error);
+        Assert.HasCount(1, File.ReadAllLines(Path.Combine(_dir, "runs.txt")), "only reviews get the follow-up");
+    }
+
+    [TestMethod]
     public async Task A_review_turn_on_a_profile_runs_on_that_provider_without_the_claude_token()
     {
         var models = new Application.Jobs.ModelsOptions();

@@ -129,7 +129,7 @@ public sealed partial class ReviewService(
             + await ReviewRubric.ForReviewAsync(worktrees, repo, details.TargetBranch, ct).ConfigureAwait(false);
 
     /// <summary>
-    /// Starts again the reviews a restart interrupted before their findings (still Reviewing, nothing running here),
+    /// Starts again the reviews that stopped before their findings (still Reviewing, nothing running here: a restart, or a run that failed),
     /// once per review per process, so a review whose reply had no findings isn't re-run on every poll. Messages sent
     /// meanwhile were answered without the review; the new turn starts a fresh session from the original request.
     /// </summary>
@@ -158,7 +158,7 @@ public sealed partial class ReviewService(
             var fresh = review with { Session = null, HeadCommit = details.SourceCommit };
             await SaveAsync(fresh, ct).ConfigureAwait(false);
             await PostAsync(fresh, new OutboundMessage(MessageKind.Info,
-                "🔁 agentd restarted while I was reviewing, so I'm starting the review again. Anything you asked meanwhile was answered without it; ask again once the findings are here."), ct).ConfigureAwait(false);
+                "🔁 My review stopped before its findings (agentd restarted, or the last run failed), so I'm starting it again. Anything you asked meanwhile was answered without it; ask again once the findings are here."), ct).ConfigureAwait(false);
             Enqueue(review.Id, await ReviewPromptAsync(repo, details, review.Author, review.Focus, instructions, sessions is not null, ct).ConfigureAwait(false));
             LogResumed(logger, review.Id);
         }
@@ -800,7 +800,7 @@ public sealed partial class ReviewService(
     [LoggerMessage(Level = LogLevel.Error, Message = "Review {ReviewId}: the review turn failed")]
     private static partial void LogTurnFailed(ILogger logger, Exception exception, long reviewId);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Review {ReviewId}: interrupted by a restart, started again")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Review {ReviewId}: stopped before its findings (a restart or a failed run), started again")]
     private static partial void LogResumed(ILogger logger, long reviewId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Review {ReviewId}: posting to the thread failed")]
