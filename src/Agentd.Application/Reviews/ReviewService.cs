@@ -33,7 +33,9 @@ public sealed partial class ReviewService(
     IMcpTokenIssuer? tokens = null,
     ReviewSessionService? sessions = null,
     Microsoft.Extensions.Options.IOptions<WebLinkOptions>? web = null,
-    Inbox.IInbox? inbox = null) : IDisposable
+    Inbox.IInbox? inbox = null,
+    AzureDevOps.IReviewerAccounts? accounts = null,
+    AzureDevOps.AdoReviewer? reviewer = null) : IDisposable
 {
     public const int MaxConcurrentReviews = 2;
 
@@ -354,6 +356,7 @@ public sealed partial class ReviewService(
         var posted = new List<int>(review.PostedThreads);
         var findings = new List<ReviewFinding>();
         string? failure = null;
+        using var asReviewer = AsReviewer(repo);
         foreach (var f in selected)
         {
             try
@@ -508,6 +511,7 @@ public sealed partial class ReviewService(
             return;
         }
 
+        using var asReviewer = AsReviewer(repo);
         var (result, added) = await PostedRechecks.ApplyAsync(pullRequests, repo, review.PullRequestId, review.HeadCommit, posted, recheck, rechecks: true,
             ex => LogPostFailed(logger, ex, review.Id), ct).ConfigureAwait(false);
         var current = await reviews.GetAsync(review.Id, ct).ConfigureAwait(false) ?? review;   // keeps RepliesSeenUntil
@@ -515,6 +519,15 @@ public sealed partial class ReviewService(
         var line = PostedRechecks.Summary(review.PullRequestId, review.HeadCommit, result.Findings, added);
         await PostAsync(review, new OutboundMessage(MessageKind.Result, line), ct).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// A chat review writes to the PR as the organization's reviewer account when it has one (review-sessions.md §11), the
+    /// same name as its own reviews; else as agentd. Null when there's none: agentd's own sign-in.
+    /// </summary>
+    private IDisposable? AsReviewer(Repository repo) =>
+        reviewer is not null && accounts?.Organizations.Contains(repo.AzureDevOps.Organization, StringComparer.OrdinalIgnoreCase) == true
+            ? reviewer.Begin()
+            : null;
 
     private bool Enqueue(long reviewId, string prompt)
     {

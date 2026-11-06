@@ -489,10 +489,43 @@ public sealed class ReviewServiceTests
         Assert.IsEmpty(broken.Sessions.Sessions);
     }
 
+    private sealed class ReviewerOrganizations(IReadOnlyList<string> organizations) : Agentd.Application.AzureDevOps.IReviewerAccounts
+    {
+        public IReadOnlyList<string> Organizations => organizations;
+
+        public Task<Agentd.Application.AzureDevOps.ReviewerIdentity> WhoAsync(string organization, CancellationToken cancellationToken) =>
+            Task.FromResult(new Agentd.Application.AzureDevOps.ReviewerIdentity(organization, Harness.ReviewerId, "Hawkie Reviewer"));
+    }
+
+    [TestMethod]
+    public async Task A_chat_review_posts_and_rechecks_as_the_reviewer_account_when_its_organization_has_one()
+    {
+        var hawkie = new Harness(reviewerOrganizations: "ERMSYSTEM");
+        var none = new Harness(reviewerOrganizations: "other-org");
+        foreach (var h in new[] { hawkie, none })
+        {
+            await h.ReviewedAsync();
+            await h.Service.HandleMessageAsync(h.Store.Rows[1], "tngo", "post 1,2", default);
+            h.PullRequests.Details[3944] = h.PullRequests.Details[3944] with { SourceCommit = "def5678aa" };
+            h.Agent.Replies.Enqueue(AllFixed);
+            var sent = h.Chat.SentText.Count;
+            await h.Service.MonitorAsync(default);
+            await h.WaitForSentAsync(sent + 2);
+        }
+
+        Assert.HasCount(3, hawkie.PullRequests.ThreadsAs, "two findings and the main message");
+        Assert.IsTrue(hawkie.PullRequests.ThreadsAs.All(a => a == Harness.ReviewerId), "the PR shows the reviewer account's name, like its own reviews");
+        Assert.IsNotEmpty(hawkie.PullRequests.RepliesAs);
+        Assert.IsTrue(hawkie.PullRequests.RepliesAs.All(a => a == Harness.ReviewerId), "and so do the re-check's replies");
+        Assert.IsTrue(none.PullRequests.ThreadsAs.Concat(none.PullRequests.RepliesAs).All(a => a is null), "no reviewer account here: agentd's own sign-in, as before");
+        Assert.IsFalse(hawkie.Reviewer.Active, "the scope ends with the post");
+    }
+
     private sealed class Harness
     {
-        public Harness(Agentd.Application.Jobs.JobOptions? jobs = null, bool withPage = false)
+        public Harness(Agentd.Application.Jobs.JobOptions? jobs = null, bool withPage = false, params string[] reviewerOrganizations)
         {
+            PullRequests.ActingAs = () => Reviewer.Active ? ReviewerId : null;
             var options = Microsoft.Extensions.Options.Options.Create(new MessagingOptions());
             options.Value.Providers["discord"] = new MessagingProviderSettings { Enabled = true };
             PullRequests.Details[3944] = new PullRequestDetails(3944, "Deploy to AKS", "Pipelines for test and prod.", "Dev One", "ai/5617-deploy", "develop", "abc1234",
@@ -507,8 +540,13 @@ public sealed class ReviewServiceTests
             var page = withPage ? new ReviewSessionService(Sessions, Registry, Worktrees, PullRequests) : null;
             Service = new ReviewService(Store, Registry, PullRequests, Worktrees, Agent, new MessagingProviderRegistry([Chat], options), NullLogger<ReviewService>.Instance, WorkItems,
                 jobs is null ? null : Microsoft.Extensions.Options.Options.Create(jobs), sessions: page,
-                web: Microsoft.Extensions.Options.Options.Create(new WebLinkOptions { PublicOrigin = "https://agentd.example" }), inbox: Inbox);
+                web: Microsoft.Extensions.Options.Options.Create(new WebLinkOptions { PublicOrigin = "https://agentd.example" }), inbox: Inbox,
+                accounts: new ReviewerOrganizations(reviewerOrganizations), reviewer: Reviewer);
         }
+
+        public static readonly Guid ReviewerId = Guid.Parse("99999999-8888-7777-6666-555555555555");
+
+        public Agentd.Application.AzureDevOps.AdoReviewer Reviewer { get; } = new();
 
         public ReviewSessionServiceTests.MemoryReviewSessions Sessions { get; } = new();
 
