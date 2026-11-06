@@ -304,6 +304,31 @@ public sealed class ReviewServiceTests
     }
 
     [TestMethod]
+    public async Task A_review_not_posted_yet_is_closed_when_its_pr_is_abandoned()
+    {
+        var reviewed = new Harness();
+        await reviewed.ReviewedAsync();   // findings in chat, waiting for a choice
+        var reviewing = new Harness();
+        reviewing.Agent.Replies.Enqueue("Still reading the change.");   // no findings: stays Reviewing
+        await reviewing.Service.StartAsync(s_discord, "tngo", ["3944"], default);
+        await reviewing.WaitForSentAsync(1);
+        Assert.AreEqual((ReviewStatus.Reviewed, ReviewStatus.Reviewing), (reviewed.Store.Rows[1].Status, reviewing.Store.Rows[1].Status));
+
+        await reviewed.Service.MonitorAsync(default);
+        Assert.AreEqual(ReviewStatus.Reviewed, reviewed.Store.Rows[1].Status, "an active PR's review stays open");
+
+        foreach (var h in new[] { reviewed, reviewing })
+        {
+            h.PullRequests.Details[3944] = h.PullRequests.Details[3944] with { Status = PullRequestStatus.Abandoned };
+            await h.Service.MonitorAsync(default);
+
+            Assert.AreEqual(ReviewStatus.Closed, h.Store.Rows[1].Status);
+            StringAssert.Contains(h.Chat.SentText.Last(), "PR !3944 is abandoned: this review is done.");
+            StringAssert.EndsWith(h.Worktrees.Removed.Single(), "/review-1", "its checkout goes too");
+        }
+    }
+
+    [TestMethod]
     public async Task A_review_a_restart_interrupted_is_started_again_once_from_its_request()
     {
         // The first turn never finished (agentd restarted); a question after it ran in a session of its own.

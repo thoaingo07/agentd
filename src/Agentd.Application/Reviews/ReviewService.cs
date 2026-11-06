@@ -147,7 +147,7 @@ public sealed partial class ReviewService(
             if (await repositories.GetAsync(RepositoryName.From(review.Repository), ct).ConfigureAwait(false) is not { } repo
                 || await pullRequests.GetAsync(repo, review.PullRequestId, ct).ConfigureAwait(false) is not { Status: PullRequestStatus.Active } details)
             {
-                continue;   // the monitor closes it once the PR is gone
+                continue;   // the monitor closes it (MonitorAsync)
             }
 
             // The original request (`!review <pr> [instructions] [--focus …]`) gives back its instructions.
@@ -412,10 +412,28 @@ public sealed partial class ReviewService(
     /// <summary>
     /// The automatic re-check (every review poll): for each posted review, a re-check when its PR has new commits or new
     /// replies on a finding's thread while findings are open; done when the PR is completed or abandoned. A review with a
-    /// turn running or queued is left alone, so one push is one re-check.
+    /// turn running or queued is left alone, so one push is one re-check. A review not posted yet (Reviewing, or Reviewed and
+    /// waiting for a choice) is closed too once its PR is: nothing would ever finish it.
     /// </summary>
     public async Task MonitorAsync(CancellationToken ct)
     {
+        foreach (var status in new[] { ReviewStatus.Reviewing, ReviewStatus.Reviewed })
+        {
+            foreach (var review in await reviews.ListByStatusAsync(status, ct).ConfigureAwait(false))
+            {
+                if (Busy(review.Id) || await repositories.GetAsync(RepositoryName.From(review.Repository), ct).ConfigureAwait(false) is not { } repo)
+                {
+                    continue;
+                }
+
+                var pr = await pullRequests.GetAsync(repo, review.PullRequestId, ct).ConfigureAwait(false);
+                if (pr is null || pr.Status != PullRequestStatus.Active)
+                {
+                    await CloseGoneAsync(review, pr, ct).ConfigureAwait(false);
+                }
+            }
+        }
+
         foreach (var review in await reviews.ListPostedAsync(ct).ConfigureAwait(false))
         {
             if (Busy(review.Id) || await repositories.GetAsync(RepositoryName.From(review.Repository), ct).ConfigureAwait(false) is not { } repo)
@@ -426,10 +444,7 @@ public sealed partial class ReviewService(
             var pr = await pullRequests.GetAsync(repo, review.PullRequestId, ct).ConfigureAwait(false);
             if (pr is null || pr.Status != PullRequestStatus.Active)
             {
-                await SaveAsync(review with { Status = ReviewStatus.Closed }, ct).ConfigureAwait(false);
-                await PostAsync(review, new OutboundMessage(MessageKind.Info,
-                    $"🏁 PR !{review.PullRequestId} is {(pr is null ? "gone" : pr.Status.ToString().ToLowerInvariant())}: this review is done."), ct).ConfigureAwait(false);
-                await RemoveCheckoutAsync(review.Repository, review.Worktree, ct).ConfigureAwait(false);
+                await CloseGoneAsync(review, pr, ct).ConfigureAwait(false);
                 continue;
             }
 
@@ -451,6 +466,15 @@ public sealed partial class ReviewService(
                 await ContinueAsync(review, pr.SourceCommit != review.HeadCommit ? "new commits" : "new replies", null, ct).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>Closes a review whose PR is completed, abandoned or gone, and removes its checkout.</summary>
+    private async Task CloseGoneAsync(Review review, PullRequestDetails? pr, CancellationToken ct)
+    {
+        await SaveAsync(review with { Status = ReviewStatus.Closed }, ct).ConfigureAwait(false);
+        await PostAsync(review, new OutboundMessage(MessageKind.Info,
+            $"🏁 PR !{review.PullRequestId} is {(pr is null ? "gone" : pr.Status.ToString().ToLowerInvariant())}: this review is done."), ct).ConfigureAwait(false);
+        await RemoveCheckoutAsync(review.Repository, review.Worktree, ct).ConfigureAwait(false);
     }
 
     private bool Busy(long reviewId)
