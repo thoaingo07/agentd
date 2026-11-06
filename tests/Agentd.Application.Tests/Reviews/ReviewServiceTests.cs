@@ -331,7 +331,7 @@ public sealed class ReviewServiceTests
         StringAssert.Contains(turn.Prompt, "<folder-rules file=\"src/AGENTS.md\">\nHandlers stay thin.\n</folder-rules>", "the folder of the changed src/A.cs, as a review session reads it");
         Assert.AreEqual("AGENTS.md", h.Worktrees.Reads[0].Path);
         Assert.IsTrue(h.Worktrees.Reads.All(r => r.Reference == "develop"), "the rules and review rules of the target branch");
-        StringAssert.Contains(h.Chat.SentText[0], "agentd restarted while I was reviewing");
+        StringAssert.Contains(h.Chat.SentText[0], "My review stopped before its findings");
         Assert.AreEqual(ReviewStatus.Reviewed, h.Store.Rows[id].Status);
         Assert.AreEqual("abc1234", h.Store.Rows[id].HeadCommit, "the PR's head now");
     }

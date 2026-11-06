@@ -15,6 +15,20 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
 {
     public const int MaxTurns = 40;
 
+    /// <summary>A review reads much more than a chat: a large PR at high effort needs well over <see cref="MaxTurns"/>.</summary>
+    public const int ReviewMaxTurns = 150;
+
+    /// <summary>The turns a review gets, once its limit is reached, to write up what it has checked (<see cref="WrapUpPrompt"/>).</summary>
+    public const int WrapUpTurns = 5;
+
+    /// <summary>The follow-up a review that ran out of turns gets in the same session, so its work isn't lost.</summary>
+    public const string WrapUpPrompt =
+        "(agentd) You've used all your turns for this review. Stop exploring and reply now: report only what you have verified, " +
+        "and end with the review-findings block (or the review-recheck block, if you were re-checking posted findings).";
+
+    /// <summary>The turn limit for a kind of thread turn.</summary>
+    public static int MaxTurnsFor(ThreadTurnKind kind) => kind is ThreadTurnKind.Review or ThreadTurnKind.ReviewSession ? ReviewMaxTurns : MaxTurns;
+
     public const string Rules =
         "You are agentd's brainstorming partner in a chat thread. A developer brings an idea; help them shape it into well-formed " +
         "Azure DevOps work items. Your working directory is a read-only checkout of the repository: read and search it (Read, Grep, Glob, " +
@@ -105,7 +119,7 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
         " When someone asks for an artifact (a page, report, diagram or explainer to share), publish it with agentd's `publish_artifact` tool right away, " +
         "without asking first, and reply with the link.";
 
-    public static IReadOnlyList<string> Args(BrainstormTurn turn, ClaudeOptions o, string? mcpConfig = null)
+    public static IReadOnlyList<string> Args(BrainstormTurn turn, ClaudeOptions o, string? mcpConfig = null, int? maxTurns = null)
     {
         ArgumentNullException.ThrowIfNull(turn);
         ArgumentNullException.ThrowIfNull(o);
@@ -114,7 +128,7 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
             "-p", turn.Prompt,
             turn.Resume ? "--resume" : "--session-id", turn.Session.ToString(),
             "--output-format", "stream-json", "--verbose",
-            "--max-turns", MaxTurns.ToString(CultureInfo.InvariantCulture),
+            "--max-turns", (maxTurns ?? MaxTurnsFor(turn.Kind)).ToString(CultureInfo.InvariantCulture),
             "--append-system-prompt", RulesFor(turn.Kind)
                 + (turn.McpToken is null ? string.Empty : ArtifactRule),
             "--strict-mcp-config",
@@ -166,7 +180,7 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
         ArgumentNullException.ThrowIfNull(turn);
         if (prompts is null)
         {
-            return await RunCoreAsync(turn, cancellationToken).ConfigureAwait(false);
+            return await RunWithWrapUpAsync(turn, cancellationToken).ConfigureAwait(false);
         }
 
         var id = await prompts.StartAsync(new Application.Prompts.PromptStart(Application.Prompts.PromptSources.For(turn.Kind), turn.IdeaId, null,
@@ -174,7 +188,7 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
         var events = new List<Application.Prompts.PromptEvent>();
         try
         {
-            var reply = await RunCoreAsync(turn, cancellationToken, events).ConfigureAwait(false);
+            var reply = await RunWithWrapUpAsync(turn, cancellationToken, events).ConfigureAwait(false);
             await prompts.AddEventsAsync(id, events).ConfigureAwait(false);
             await prompts.FinishAsync(id, reply switch
             {
@@ -194,10 +208,28 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
         }
     }
 
+    /// <summary>
+    /// The turn; a review that runs out of turns is asked once, in the same session, to write up what it has checked
+    /// (<see cref="WrapUpPrompt"/>) instead of losing its work.
+    /// </summary>
+    private async Task<BrainstormReply> RunWithWrapUpAsync(BrainstormTurn turn, CancellationToken cancellationToken, List<Application.Prompts.PromptEvent>? events = null)
+    {
+        var (reply, outOfTurns) = await RunCoreAsync(turn, cancellationToken, events).ConfigureAwait(false);
+        if (!outOfTurns || turn.Kind is not (ThreadTurnKind.Review or ThreadTurnKind.ReviewSession))
+        {
+            return reply;
+        }
+
+        var (wrapped, _) = await RunCoreAsync(turn with { Resume = true, Prompt = WrapUpPrompt }, cancellationToken, events, WrapUpTurns).ConfigureAwait(false);
+        return wrapped.Text is null && wrapped.UsageLimitedUntil is null ? reply : wrapped;
+    }
+
     /// <param name="turn">The turn.</param>
     /// <param name="cancellationToken">Stops it.</param>
     /// <param name="events">Collects the run's events (the prompt log's transcript of the turn).</param>
-    private async Task<BrainstormReply> RunCoreAsync(BrainstormTurn turn, CancellationToken cancellationToken, List<Application.Prompts.PromptEvent>? events = null)
+    /// <param name="maxTurns">The turn limit, else the kind's (<see cref="MaxTurnsFor"/>).</param>
+    /// <returns>The reply, and whether the agent stopped because it ran out of turns.</returns>
+    private async Task<(BrainstormReply Reply, bool OutOfTurns)> RunCoreAsync(BrainstormTurn turn, CancellationToken cancellationToken, List<Application.Prompts.PromptEvent>? events = null, int? maxTurns = null)
     {
         var o = options.Value;
         var dir = Path.Combine(Paths.Expand(o.TranscriptRoot), $"{turn.Kind switch { ThreadTurnKind.Review => "review", ThreadTurnKind.ReviewSession => "review-session", ThreadTurnKind.ReviewAsk => "review-ask", ThreadTurnKind.ReviewFix => "review-fix", ThreadTurnKind.FollowUp => "followup", ThreadTurnKind.Chat => "chat", ThreadTurnKind.Incident => "incident", _ => "idea" }}-{turn.IdeaId}");
@@ -212,7 +244,8 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (var arg in Args(turn, o, WriteMcpConfig(turn, dir, o)))
+        var limit = maxTurns ?? MaxTurnsFor(turn.Kind);
+        foreach (var arg in Args(turn, o, WriteMcpConfig(turn, dir, o), limit))
         {
             psi.ArgumentList.Add(arg);
         }
@@ -236,6 +269,7 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
         var tracker = new RunTracker();
         string? result = null;
         var failed = false;
+        var outOfTurns = false;
         using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         idle.CancelAfter(o.IdleTimeout);
         try
@@ -253,6 +287,7 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
                     {
                         result = r.Result;
                         failed = r.IsError;
+                        outOfTurns = r.Subtype == "error_max_turns";
                     }
                 }
             }
@@ -262,18 +297,21 @@ public sealed class ClaudeBrainstormAgent(IOptions<ClaudeOptions> options, Promp
         catch (OperationCanceledException)
         {
             TryKill(process);
-            return new BrainstormReply(null, null, cancellationToken.IsCancellationRequested ? "cancelled" : "no output for too long");
+            return (new BrainstormReply(null, null, cancellationToken.IsCancellationRequested ? "cancelled" : "no output for too long"), false);
         }
 
         if (tracker.UsageLimited)
         {
-            return new BrainstormReply(null, tracker.LimitResetsAt ?? DateTimeOffset.UtcNow.AddHours(1), null);
+            return (new BrainstormReply(null, tracker.LimitResetsAt ?? DateTimeOffset.UtcNow.AddHours(1), null), false);
         }
 
         var error = (await stderr.ConfigureAwait(false)).Trim();
         return !failed && !string.IsNullOrWhiteSpace(result)
-            ? new BrainstormReply(result, null, null)
-            : new BrainstormReply(null, null, failed ? $"the agent stopped with an error{(result is null ? string.Empty : ": " + result)}" : error.Length > 0 ? error[..Math.Min(200, error.Length)] : $"exit code {process.ExitCode}");
+            ? (new BrainstormReply(result, null, null), false)
+            : (new BrainstormReply(null, null,
+                outOfTurns ? $"the agent ran out of turns ({limit}) before it answered"
+                : failed ? $"the agent stopped with an error{(result is null ? string.Empty : ": " + result)}"
+                : error.Length > 0 ? error[..Math.Min(200, error.Length)] : $"exit code {process.ExitCode}"), outOfTurns);
     }
 
     /// <summary>A chat's agentd MCP server, with its bearer token (0600, like a job's).</summary>
