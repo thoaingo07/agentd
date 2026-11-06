@@ -221,7 +221,9 @@ Delivery (one PR each, under 1000 lines):
    `!review` or page) may take 150 agent turns (`ClaudeBrainstormAgent.ReviewMaxTurns`; other thread turns keep 40). If
    it still runs out, the same session gets one short follow-up (5 turns) asking for the findings it has verified, so
    the work isn't lost; a failure then says it ran out of turns (raised 2026-11-05, after large PRs at max effort
-   failed every review at 40). What it's measured against
+   failed every review at 40). A chat review whose PR is completed or abandoned before it's posted (still Reviewing, or
+   Reviewed and waiting for a choice) is closed by the review monitor with its checkout, like a posted one (fixed
+   2026-11-05: one stayed Reviewing for hours after its PR was abandoned). What it's measured against
    (added 2026-10-12, the same for a chat `!review`):
    - **the team's review guide**: `ReviewRules` has the reviewer read `docs/reviewers/README.md` first when the
      repository has one, with the files it points to; a requirement it states counts as a finding (area
