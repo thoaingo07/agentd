@@ -459,6 +459,9 @@ approves. The default organization can have one too (an entry with `Auth` left o
 then signs in with the organization's reviewer account and never with agentd's own, so a missing account fails instead of
 posting under another name. A person's delegated token (`AdoActor`) never applies inside it. `IReviewerAccounts` lists the
 organizations with one and learns who each is (`connectionData`, as it), which is how agentd finds the PRs it's added to.
+A chat `!review` posts its findings and re-check replies the same way when the PR's organization has a reviewer account,
+so the PR shows one reviewer's name whichever way the review was asked for; without one, it posts as agentd (decided
+2026-11-05, after a chat review's 19 comments went up under the operator's own `az` login).
 
 **Built so far:** the settings, the scope, `TestReviewerAsync` and a `agentd doctor` line per account (R1, #241); the
 Settings form: Azure DevOps → Other organizations → **A reviewer account**, with **Test the reviewer account** (R1b);
