@@ -47,12 +47,15 @@ jobs:
           --report-trx --results-directory TestResults
           --coverage --coverage-output-format cobertura
 
+      # Artifacts count against the account's storage quota: keep them a week, and a full quota mustn't fail the build.
       - name: Upload test results
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: dotnet-test-results
           path: TestResults
+          retention-days: 7
 
   web:
     runs-on: ubuntu-latest
@@ -164,6 +167,7 @@ jobs:
 
       - name: Upload traces and screenshots
         if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: e2e-results
@@ -171,6 +175,7 @@ jobs:
             src/Agentd.Web/test-results
             src/Agentd.Web/playwright-report
             ${{ runner.temp }}/host.log
+          retention-days: 7
 
   # The image builds, and the tools agents need are inside (T1b.8). amd64 only; releases add arm64.
   docker:
@@ -181,6 +186,8 @@ jobs:
       - uses: docker/setup-buildx-action@v4
 
       - uses: docker/build-push-action@v7
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false   # no build-record artifact per run (storage quota)
         with:
           context: .
           load: true
