@@ -1,10 +1,10 @@
 <Project>
   <!-- Central package versions. Add new packages here; never put versions in .csproj files. -->
   <ItemGroup Label="Aspire">
-    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="13.6.4" />
-    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="13.6.4" />
-    <PackageVersion Include="Aspire.Hosting.Testing" Version="13.6.4" />
-    <PackageVersion Include="Aspire.Npgsql" Version="13.6.4" />
+    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="13.6.5" />
+    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="13.6.5" />
+    <PackageVersion Include="Aspire.Hosting.Testing" Version="13.6.5" />
+    <PackageVersion Include="Aspire.Npgsql" Version="13.6.5" />
     <PackageVersion Include="AWSSDK.S3" Version="4.0.104.8" />
   </ItemGroup>
   <ItemGroup Label="Service defaults">
