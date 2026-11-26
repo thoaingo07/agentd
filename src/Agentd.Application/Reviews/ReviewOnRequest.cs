@@ -31,7 +31,10 @@ public sealed partial class ReviewOnRequest(
     /// <summary>The reviewer account's recent sessions read per pass, to know which PRs it already reviewed.</summary>
     public const int RecentSessions = 500;
 
-    /// <summary>How long a PR's head stays put before the reviewer account reviews the push: a burst of pushes is reviewed once.</summary>
+    /// <summary>
+    /// The default of <see cref="Jobs.JobOptions.ReviewQuietPeriod"/>: how long a PR's head stays put before the reviewer account
+    /// reviews the push, so a burst of pushes is reviewed once.
+    /// </summary>
     public static readonly TimeSpan QuietPeriod = TimeSpan.FromMinutes(5);
 
     private readonly ConcurrentDictionary<string, Task> _running = new(StringComparer.OrdinalIgnoreCase);

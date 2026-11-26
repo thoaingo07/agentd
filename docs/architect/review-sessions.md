@@ -490,7 +490,8 @@ failure in the history. While the account can't sign in, no agent turn is spent.
 
 **Following the PR (R3).** The reviewer account's review is kept even when it found nothing, and `ReviewSessionRechecker`
 treats it apart from a person's Send:
-- **Pushes settle first.** A new head is reviewed once it has stayed the PR's head for 5 minutes (`ReviewOnRequest.QuietPeriod`,
+- **Pushes settle first.** A new head is reviewed once it has stayed the PR's head for 5 minutes (`Agentd:Jobs:ReviewQuietPeriod`,
+  configurable since 2026-11-25, checked on each `Agentd:Jobs:ReviewPollInterval` pass,
   timed from the pass that first saw it, in memory: a restart waits again), so a burst of pushes is reviewed once, at its
   last commit. A reply on a finding's thread or on the main message is answered on the next pass, even once everything's
   resolved.

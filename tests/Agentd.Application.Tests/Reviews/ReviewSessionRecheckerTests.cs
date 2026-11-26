@@ -2,9 +2,11 @@ using System.Collections.Concurrent;
 using System.Text;
 using Agentd.Application.AzureDevOps;
 using Agentd.Application.Ideas;
+using Agentd.Application.Jobs;
 using Agentd.Application.Ports;
 using Agentd.Application.Reviews;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using static Agentd.Application.Tests.AzureDevOps.AdoConnectionsTests;
 using static Agentd.Application.Tests.Reviews.ReviewSessionServiceTests;
 using TestContext = Agentd.Application.Tests.Fakes.TestContext;
@@ -258,6 +260,23 @@ public sealed class ReviewSessionRecheckerTests
     }
 
     [TestMethod]
+    public async Task The_quiet_period_before_the_reviewer_accounts_recheck_is_a_setting()
+    {
+        await ReviewerSentAsync(new JobOptions { ReviewQuietPeriod = TimeSpan.FromMinutes(1) });
+        Push("h2aaaaaa");
+        _agent.Replies.Enqueue(FirstFixed);
+
+        await RecheckAsync();
+        _t.Clock.UtcNow += TimeSpan.FromSeconds(59);
+        await RecheckAsync();
+        Assert.IsEmpty(_agent.Turns, "not before the head has stayed put for the configured minute");
+
+        _t.Clock.UtcNow += TimeSpan.FromSeconds(1);
+        await RecheckAsync();
+        Assert.HasCount(1, _agent.Turns, "re-checked once the minute is up, not after the default 5");
+    }
+
+    [TestMethod]
     public async Task The_reviewer_account_keeps_reviewing_new_commits_once_everything_is_resolved()
     {
         var id = await ReviewerSentAsync();
@@ -349,15 +368,16 @@ public sealed class ReviewSessionRecheckerTests
 
     private static readonly Guid s_asReviewer = Guid.Parse("00000000-0000-0000-0000-00000000000a");
 
-    /// <summary>A review the reviewer account posted, with its re-checker.</summary>
-    private async Task<long> ReviewerSentAsync()
+    /// <summary>A review the reviewer account posted, with its re-checker (<paramref name="options"/>: agentd's job settings).</summary>
+    private async Task<long> ReviewerSentAsync(JobOptions? options = null)
     {
         var reviewer = new AdoReviewer();
         _t.PullRequests.ActingAs = () => reviewer.Active ? s_asReviewer : _actor.Current;
         _t.PullRequests.Details[3944] = new PullRequestDetails(3944, "Deploy", null, "Dev", "ai/x", "develop", "h1", PullRequestStatus.Active, false, new Uri("https://dev.azure.com/o/p/_git/sysmin/pullrequest/3944"));
         var id = await ReadyAsync(ReviewOnRequest.CreatedBy);
         Assert.IsTrue((await new ReviewSessionSend(_store, _t.Registry, _t.PullRequests, posts: _posts, reviewer: reviewer).SendAsync(id, ReviewSessionSend.ToPullRequest, default)).IsSuccess);
-        _rechecker = new(_store, _posts, _t.Registry, _t.PullRequests, _t.Worktrees, _agent, NullLogger<ReviewSessionRechecker>.Instance, null, OnBehalf(), _actor, reviewer, _accounts, _t.Clock);
+        _rechecker = new(_store, _posts, _t.Registry, _t.PullRequests, _t.Worktrees, _agent, NullLogger<ReviewSessionRechecker>.Instance, null, OnBehalf(), _actor, reviewer, _accounts, _t.Clock,
+            options is null ? null : Options.Create(options));
         return id;
     }
 

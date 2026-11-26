@@ -48,6 +48,12 @@ public sealed class JobOptions
     /// <summary>How often PRs in review are checked.</summary>
     public TimeSpan ReviewPollInterval { get; set; } = TimeSpan.FromMinutes(2);
 
+    /// <summary>
+    /// How long a PR's new head must stay put before the reviewer account re-checks it, so a burst of pushes is reviewed once
+    /// (timed from the review monitor's pass that first sees it, so it's checked on that interval too).
+    /// </summary>
+    public TimeSpan ReviewQuietPeriod { get; set; } = Reviews.ReviewOnRequest.QuietPeriod;
+
     /// <summary>Fix rounds per job before agentd asks the developer to take over.</summary>
     public int MaxFixRounds { get; set; } = 5;
 

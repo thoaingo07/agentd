@@ -2,12 +2,14 @@ using System.Collections.Concurrent;
 using Agentd.Application.Artifacts;
 using Agentd.Application.AzureDevOps;
 using Agentd.Application.Ideas;
+using Agentd.Application.Jobs;
 using Agentd.Application.Ports;
 using Agentd.Domain.Common;
 using Agentd.Domain.Jobs.ValueObjects;
 using Agentd.Domain.Repositories;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Agentd.Application.Reviews;
 
@@ -16,7 +18,7 @@ namespace Agentd.Application.Reviews;
 /// a Send whose PR has a new head, or new replies on a finding's thread, while findings are open, gets one agent turn on a
 /// checkout of the new head (<see cref="PostedRechecks"/>); then the PR's threads and main message are updated under the
 /// reviewer's own Azure DevOps identity when they connected it. A completed or abandoned PR ends it. The reviewer account's
-/// reviews (review-sessions.md §11) wait for pushes to settle (<see cref="ReviewOnRequest.QuietPeriod"/>), keep reviewing new
+/// reviews (review-sessions.md §11) wait for pushes to settle (<see cref="Jobs.JobOptions.ReviewQuietPeriod"/>), keep reviewing new
 /// commits after every finding is resolved, and get a closing summary when the PR completes.
 /// </summary>
 public sealed partial class ReviewSessionRechecker(
@@ -32,7 +34,8 @@ public sealed partial class ReviewSessionRechecker(
     AdoActor? actor = null,
     AdoReviewer? reviewer = null,
     IReviewerAccounts? accounts = null,
-    IClock? clock = null)
+    IClock? clock = null,
+    IOptions<JobOptions>? options = null)
 {
     private readonly ConcurrentDictionary<long, Task> _running = new();
     private readonly ConcurrentDictionary<long, (string Head, DateTimeOffset Since)> _pushes = new();
@@ -252,7 +255,7 @@ public sealed partial class ReviewSessionRechecker(
     {
         var now = Now;
         var seen = _pushes.AddOrUpdate(sessionId, (head, now), (_, s) => s.Head == head ? s : (head, now));
-        return now - seen.Since >= ReviewOnRequest.QuietPeriod;
+        return now - seen.Since >= (options?.Value.ReviewQuietPeriod ?? ReviewOnRequest.QuietPeriod);
     }
 
     /// <summary>The reviewer account's closing summary on a completed PR, as it: a closed thread, so it's on the record only.</summary>
