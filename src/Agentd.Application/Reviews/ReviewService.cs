@@ -377,7 +377,7 @@ public sealed partial class ReviewService(
         {
             try
             {
-                var main = await pullRequests.CreateThreadAsync(repo, review.PullRequestId, ReviewFindings.MainMessage(postedResult, review.HeadCommit, pullRequest: ReviewFindings.PullRequestUrl(repo.AzureDevOps, review.PullRequestId)), null, null, ct).ConfigureAwait(false);
+                var main = await pullRequests.CreateThreadAsync(repo, review.PullRequestId, ReviewFindings.MainMessage(postedResult, review.HeadCommit), null, null, ct).ConfigureAwait(false);
                 posted.Add(main);
                 postedResult = postedResult with { MainThread = main };
                 if (ReviewFindings.AllResolved(postedResult))

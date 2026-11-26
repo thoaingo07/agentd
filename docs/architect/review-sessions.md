@@ -251,7 +251,8 @@ with the reason shown on the page.
   (a requirement the repository states in `AGENTS.md` or its review rules, quoted in `rule`).
 - **Severity:** `blocker` (breaks the app, a security hole, data loss or a broken stated rule: fix before merging),
   `major` (a real problem that doesn't break the app today) or `minor` (a small fix the author would want: at most 5,
-  never style). 🔴 🟠 🟡 in chat, on the PR and on the page.
+  never style). In chat and on the PR it's a word, `🔴 Blocker`, `Major` or `Minor`: only a blocker gets an icon, so the
+  colour isn't the only cue (changed 2026-11-25; the page keeps its own badges).
 - **Confidence:** `high` (confirmed in the code), `medium` (likely; the default) or `low` (blockers only, worth a
   person's look). The PR and chat show it when it isn't high.
 - **What qualifies** (from [pi-review](https://github.com/earendil-works/pi-review/blob/main/review.ts)'s rubric, kept):
@@ -278,9 +279,11 @@ Who may start one: anyone signed in to the web UI (or allowed in chat), for regi
 The text sent is the same everywhere: the kept and edited findings (worst first, with file:line and the fix), then
 the comments, each with its location.
 
-**The main message on the PR** lists each finding in a table: its status, the title, `file:line` linked to the finding's
-thread (`…/pullrequest/{id}?discussionId={thread}`, no tab: the Files tab opened blank), and **What to do**, the fix
-cut to one cell (the thread has all of it). Added 2026-10-29.
+**The main message on the PR** lists each finding in a table: **Severity** and **Status** (Open, Fixed or Closed) in
+words, the title, and **Where / What to do**: `file:line`, then the fix cut to one cell below it (the thread has all of
+it). Added 2026-10-29; since 2026-11-25 there's no legend, and `file:line` is plain text instead of a link to the thread,
+since Azure DevOps opens a comment's links in a new tab. Each finding's own thread is its severity and title, then why,
+the fix and the rule, a blank line apart.
 
 **Resolving on the PR** (added 2026-10-14): a post with no findings resolves its main message as it's posted (status
 Fixed, "Resolved" in Azure DevOps; your comments stay active). A chat `!review`'s re-check resolves each fixed or

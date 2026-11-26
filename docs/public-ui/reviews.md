@@ -83,10 +83,10 @@ At most 15 findings, worst first.
 
 ```text
 🔍 Review: Adds the deploy pipelines. One real bug; otherwise ready.
-1. 🔴 Readiness probe path is wrong · charts/api/values.yaml:12
+1. 🔴 Blocker · Readiness probe path is wrong · charts/api/values.yaml:12
    It points at /health, which never fails, so broken pods get traffic.
    Fix: use /health/ready.
-2. 🟠 Every request re-reads the whole config file · src/Config.cs:30
+2. Major · Every request re-reads the whole config file · src/Config.cs:30
    Fix: read it once at startup and cache it.
 1 post all to the PR · 2 keep in chat · 3 discard · or post 1,3 / drop 2. Ask me about any finding first if you like.
 ```
@@ -129,15 +129,15 @@ commits, the next reply reviews the new head.
 
 Adds the deploy pipelines. One real bug; otherwise ready.
 
-|    | Finding                            | Where                        |
-| 🔴 | Readiness probe path is wrong       | charts/api/values.yaml:12    |
-| 🟠 | Every request re-reads the config   | src/Config.cs:30             |
-
-🔴 can break the app · 🟠 performance · ✅ fixed · ⚪ closed
+| Severity   | Status | Finding                           | Where / What to do                              |
+| 🔴 Blocker | Open   | Readiness probe path is wrong     | charts/api/values.yaml:12                       |
+|            |        |                                   | Use /health/ready.                              |
+| Major      | Open   | Every request re-reads the config | src/Config.cs:30                                |
+|            |        |                                   | Read it once at startup and cache it.           |
 ```
 
-Each finding's own thread is just its title, why, and the fix. The main message is the one to follow: its icons turn
-✅ when a finding is fixed.
+Severity is a word; only a blocker is red. Each finding's own thread starts with its severity and title, then why and
+the fix, a blank line apart. The main message is the one to follow: a finding's Status turns **Fixed** or **Closed**.
 
 ## Keep reviewing until it's fixed
 
@@ -153,8 +153,8 @@ A re-check reads the new commits and people's replies on each finding's thread, 
 
 | The reviewer finds | On the PR |
 |---|---|
-| the problem is gone (checked in the code, not just the reply) | `✅ Fixed in b7e9f01.` on its thread, the thread is **resolved**, and the main message shows ✅ |
-| the author's reply convinced it | its reply, e.g. "Agreed: /health is the readiness path here.", and the thread is **closed** (⚪) |
+| the problem is gone (checked in the code, not just the reply) | `✅ Fixed in b7e9f01.` on its thread, the thread is **resolved**, and the main message shows **Fixed** |
+| the author's reply convinced it | its reply, e.g. "Agreed: /health is the readiness path here.", and the thread is **closed** (the main message shows **Closed**) |
 | still there | `Still open in b7e9f01: …` with what's still wrong (only when there's something new to say) |
 | a new problem from the new commits | a new short thread, added to the main message |
 
