@@ -80,7 +80,7 @@ public sealed class ReviewSessionRecheckerTests
         Assert.AreEqual((101, "✅ Fixed in `h2aaaaa`. Thanks for sorting it out!"), (_t.PullRequests.Replies[0].Thread, _t.PullRequests.Replies[0].Text));
         Assert.AreEqual(PullRequestThreadStatus.Fixed, _t.PullRequests.ThreadStatus[101]);
         Assert.AreEqual((102, "Still open in `h2aaaaa`: the migration still has no down script."), (_t.PullRequests.Replies[1].Thread, _t.PullRequests.Replies[1].Text));
-        StringAssert.StartsWith(_t.PullRequests.Threads.Last().Text, "🟠 **Chunk size read per row**", "a new problem gets its thread");
+        StringAssert.StartsWith(_t.PullRequests.Threads.Last().Text, "Major · **Chunk size read per row**", "a new problem gets its thread");
         Assert.AreEqual(s_dev, _t.PullRequests.ThreadsAs.Last(), "under the reviewer's own name");
         StringAssert.StartsWith(_t.PullRequests.Edited[104], "**Review** · 3 finding(s): 2 open, 1 fixed · checked at h2aaaaa");
         Assert.IsFalse(_t.PullRequests.ThreadStatus.ContainsKey(104), "findings open: the main message stays active");

@@ -59,22 +59,23 @@ public sealed class ReviewFindingsTests
         var text = ReviewFindings.Render(ReviewFindings.Extract(Valid).Result!);
 
         StringAssert.StartsWith(text, "🔍 **Review:** Adds a health endpoint.");
-        StringAssert.Contains(text, "**1.** 🔴 **Readiness never fails** · reliability · `src/Api/Health.cs:42`");
+        StringAssert.Contains(text, "**1.** 🔴 Blocker · **Readiness never fails** · reliability · `src/Api/Health.cs:42`");
         StringAssert.Contains(text, "   The DB check swallows exceptions.");
         StringAssert.Contains(text, "   **Fix:** Return Unhealthy on failure.");
         StringAssert.Contains(text, "   **Rule:** AGENTS.md: health checks must report failures");
-        StringAssert.Contains(text, "**2.** 🟠 **Health checks run on every request** · performance · medium confidence");
-        StringAssert.Contains(text, ReviewFindings.Legend);
+        StringAssert.Contains(text, "**2.** Major · **Health checks run on every request** · performance · medium confidence");
+        Assert.DoesNotContain("🟠", text, "only a blocker has an icon");
         StringAssert.Contains(ReviewFindings.Render(new ReviewResult("Looks good.", [])), "Nothing to report.");
     }
 
     [TestMethod]
-    public void A_line_thread_is_the_title_why_and_fix_only()
+    public void A_line_thread_is_the_severity_in_words_title_why_and_fix_a_blank_line_apart()
     {
         var finding = ReviewFindings.Extract(Valid).Result!.Findings[0];
 
-        Assert.AreEqual("🔴 **Readiness never fails** · reliability\nThe DB check swallows exceptions.\n**Fix:** Return Unhealthy on failure.\n**Rule:** AGENTS.md: health checks must report failures",
+        Assert.AreEqual("🔴 Blocker · **Readiness never fails** · reliability\n\nThe DB check swallows exceptions.\n\n**Fix:** Return Unhealthy on failure.\n\n**Rule:** AGENTS.md: health checks must report failures",
             ReviewFindings.ThreadText(finding));
+        StringAssert.StartsWith(ReviewFindings.ThreadText(finding with { Severity = ReviewFindings.Minor }), "Minor · **Readiness never fails**");
     }
 
     [TestMethod]
@@ -86,25 +87,26 @@ public sealed class ReviewFindingsTests
         var text = ReviewFindings.MainMessage(result, "b7e9f01c2d");
 
         StringAssert.StartsWith(text, "**Review** · 3 finding(s): 1 open, 1 fixed · checked at b7e9f01");
-        StringAssert.Contains(text, "| ✅ | Readiness never fails | `src/Api/Health.cs:42` | Return Unhealthy on failure. |");
-        StringAssert.Contains(text, "| 🟠 | Health checks run on every request |  |  |");
-        StringAssert.Contains(text, "| ⚪ | Old \\| idea |  |  |", "a pipe can't break the table");
+        StringAssert.Contains(text, "| Severity | Status | Finding | Where / What to do |");
+        StringAssert.Contains(text, "| 🔴 Blocker | Fixed | Readiness never fails | `src/Api/Health.cs:42`<br>Return Unhealthy on failure. |", "the fix below where");
+        StringAssert.Contains(text, "| Major | Open | Health checks run on every request |  |");
+        StringAssert.Contains(text, "| Major | Closed | Old \\| idea |  |", "a pipe can't break the table");
+        Assert.DoesNotContain("✅ fixed", text, "no legend: the words say it");
         StringAssert.Contains(text, "agentd checks again after every push");
     }
 
     [TestMethod]
-    public void On_the_pr_each_file_links_to_its_thread_and_a_long_fix_is_cut_for_the_table()
+    public void On_the_pr_where_is_plain_text_and_a_long_fix_is_cut_for_the_table()
     {
         var finding = ReviewFindings.Extract(Valid).Result!.Findings[0] with { Thread = 20642, Suggestion = string.Join(' ', Enumerable.Repeat("Quote the table name.", 12)) };
-        var pr = ReviewFindings.PullRequestUrl(new Agentd.Domain.Repositories.AzureDevOpsRepo("ermsystem", "Portal", "sys min"), 4032);
 
-        var text = ReviewFindings.MainMessage(new ReviewResult("s", [finding with { Status = ReviewFindings.Open }]), "b7e9f01", pullRequest: pr);
+        var text = ReviewFindings.MainMessage(new ReviewResult("s", [finding with { Status = ReviewFindings.Open }]), "b7e9f01");
 
-        Assert.AreEqual("https://dev.azure.com/ermsystem/Portal/_git/sys%20min/pullrequest/4032", pr.AbsoluteUri);
-        StringAssert.Contains(text, "| [`src/Api/Health.cs:42`](https://dev.azure.com/ermsystem/Portal/_git/sys%20min/pullrequest/4032?discussionId=20642) |", "the thread, no tab");
-        var fix = text.Split('\n').Single(l => l.StartsWith("| 🔴", StringComparison.Ordinal)).Split(" | ")[3];
-        StringAssert.EndsWith(fix, "… |");
-        Assert.IsLessThanOrEqualTo(165, fix.Length, "the thread has the whole fix");
+        Assert.DoesNotContain("](", text, "no link: Azure DevOps would open it in a new tab");
+        var cell = text.Split('\n').Single(l => l.StartsWith("| 🔴", StringComparison.Ordinal)).Split(" | ")[3];
+        StringAssert.StartsWith(cell, "`src/Api/Health.cs:42`<br>");
+        StringAssert.EndsWith(cell, "… |");
+        Assert.IsLessThanOrEqualTo(165, cell.Length - "`src/Api/Health.cs:42`<br>".Length, "the thread has the whole fix");
     }
 
     [TestMethod]
@@ -113,7 +115,7 @@ public sealed class ReviewFindingsTests
         var finding = ReviewFindings.Extract(Valid).Result!.Findings[0] with { Suggestion = "Dispose it:\n```csharp\nawait using var conn = new NpgsqlConnection(cs);\n```", Status = ReviewFindings.Open };
 
         StringAssert.Contains(ReviewFindings.ThreadText(finding), "**Fix:** Dispose it:\n```csharp\nawait using var conn = new NpgsqlConnection(cs);\n```");
-        StringAssert.Contains(ReviewFindings.MainMessage(new ReviewResult("s", [finding]), "b7e9f01"), "| Dispose it: `await using var conn = new NpgsqlConnection(cs);` |");
+        StringAssert.Contains(ReviewFindings.MainMessage(new ReviewResult("s", [finding]), "b7e9f01"), "<br>Dispose it: `await using var conn = new NpgsqlConnection(cs);` |");
     }
 
     [TestMethod]
@@ -132,10 +134,10 @@ public sealed class ReviewFindingsTests
     }
 
     [TestMethod]
-    public void Each_severity_has_an_icon_and_older_reviews_still_read()
+    public void Each_severity_reads_as_a_word_only_a_blocker_is_red_and_older_reviews_still_read()
     {
-        Assert.AreEqual(("🔴", "🟠", "🟡", "🔴", "🟠", "🟡"),
-            (ReviewFindings.Icon("blocker"), ReviewFindings.Icon("major"), ReviewFindings.Icon("minor"), ReviewFindings.Icon("breaks"), ReviewFindings.Icon("performance"), ReviewFindings.Icon("nit")));
+        Assert.AreEqual(("🔴 Blocker", "Major", "Minor", "🔴 Blocker", "Major", "Minor"),
+            (ReviewFindings.Label("blocker"), ReviewFindings.Label("major"), ReviewFindings.Label("minor"), ReviewFindings.Label("breaks"), ReviewFindings.Label("performance"), ReviewFindings.Label("nit")));
         Assert.IsTrue(ReviewFindings.IsBlocker("breaks") && ReviewFindings.IsBlocker("blocker") && !ReviewFindings.IsBlocker("major"));
     }
 

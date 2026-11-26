@@ -98,7 +98,7 @@ public sealed class CrossCheckTests
         Assert.IsTrue(second.IsSuccess);
         var description = _t.PullRequests.Descriptions.Single();
         StringAssert.Contains(description, "⚠️ **1 blocker(s) are still open after the fix rounds: the developer decides.**");
-        StringAssert.Contains(description, "| 🔴 | security | Status concatenated into SQL | `src/Export.cs:41` | 1 |");
+        StringAssert.Contains(description, "| 🔴 Blocker | security | Status concatenated into SQL | `src/Export.cs:41` | 1 |");
     }
 
     [TestMethod]

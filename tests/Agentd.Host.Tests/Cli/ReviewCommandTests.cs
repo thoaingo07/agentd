@@ -45,7 +45,7 @@ public sealed class ReviewCommandTests : IDisposable
         Assert.AreEqual("plan", args[args.ToList().IndexOf("--permission-mode") + 1], "read-only");
         CollectionAssert.Contains(args.ToList(), Infrastructure.Claude.ClaudeBrainstormAgent.ReviewRules);
         var saved = await File.ReadAllTextAsync(Path.Combine(_repo, ".agentd", "review.md"));
-        StringAssert.Contains(saved, "1. 🔴 **Unbounded read** · `src/Sync.cs:2`");
+        StringAssert.Contains(saved, "1. 🔴 Blocker · **Unbounded read** · `src/Sync.cs:2`");
         StringAssert.Contains(saved, "Fix: Page by the primary key.");
         StringAssert.Contains(output, "Pages the sync by key. One real bug.");
         StringAssert.Contains(error, "fix what's in .agentd/review.md");
@@ -107,7 +107,7 @@ public sealed class ReviewCommandTests : IDisposable
         CollectionAssert.AreEqual(new[] { "plan", "acceptEdits", "plan" }, _claude.Select(c => c.Args[c.Args.ToList().IndexOf("--permission-mode") + 1]).ToList(), "review, fix, review");
         StringAssert.Contains(_claude[1].Args[1], "Fix these review findings");
         StringAssert.Contains(_claude[1].Args[1], "don't run `agentd review`");
-        StringAssert.Contains(_claude[1].Args[1], "🔴 **Unbounded read**", "the findings go to the fix");
+        StringAssert.Contains(_claude[1].Args[1], "🔴 Blocker · **Unbounded read**", "the findings go to the fix");
         StringAssert.Contains(_claude[2].Args[1], "+  var rows = ReadPage(5000);", "round 2 reviews the fixed code");
         StringAssert.Contains(error, "🔧 Fixed the loop.");
         StringAssert.Contains(error, "Round 2");

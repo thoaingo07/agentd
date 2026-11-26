@@ -47,7 +47,7 @@ public sealed class ReviewServiceTests
         Assert.DoesNotContain("Typo fixed", turn.Prompt, "resolved threads are left out");
         Assert.AreEqual(("review-1", "abc1234"), h.Worktrees.CheckedOutCommits.Single(), "a checkout of the PR head");
         Assert.AreEqual(ReviewStatus.Reviewed, h.Store.Rows[1].Status);
-        StringAssert.Contains(h.Chat.SentText.Last(), "**1.** 🔴 **Readiness probe path is wrong**");
+        StringAssert.Contains(h.Chat.SentText.Last(), "**1.** 🔴 Blocker · **Readiness probe path is wrong**");
         StringAssert.Contains(h.Chat.SentText.Last(), "`post 1,3`");
         Assert.IsEmpty(h.PullRequests.Threads, "nothing goes to the PR until someone chooses");
     }
@@ -71,15 +71,15 @@ public sealed class ReviewServiceTests
 
         var (pr, text, file, line) = h.PullRequests.Threads[0];
         Assert.AreEqual((3944, "charts/api/values.yaml", (int?)12), (pr, file, line), "anchored to the finding's file and line");
-        StringAssert.StartsWith(text, "🔴 **Readiness probe path is wrong**");
+        StringAssert.StartsWith(text, "🔴 Blocker · **Readiness probe path is wrong**");
         Assert.HasCount(2, h.PullRequests.Threads, "the picked finding and the main message, nothing else");
         var main = h.PullRequests.Threads[1];
         Assert.AreEqual((null, (int?)null), (main.File, main.Line), "the main message is PR-wide");
         StringAssert.StartsWith(main.Text, "**Review** · 1 finding(s): 1 open, 0 fixed");
         StringAssert.Contains(main.Text, "Adds a deploy pipeline");
-        StringAssert.Contains(main.Text, "| 🔴 | Readiness probe path is wrong | [`charts/api/values.yaml:12`](https://dev.azure.com/");
-        StringAssert.Contains(main.Text, "/pullrequest/3944?discussionId=");
-        StringAssert.Contains(main.Text, ") | Use /health/ready. |");
+        StringAssert.Contains(main.Text, "| 🔴 Blocker | Open | Readiness probe path is wrong | `charts/api/values.yaml:12`<br>");
+        Assert.DoesNotContain("discussionId", main.Text, "where is plain text, not a link that opens a new tab");
+        StringAssert.Contains(main.Text, "`charts/api/values.yaml:12`<br>Use /health/ready. |");
         Assert.AreEqual(ReviewStatus.Posted, h.Store.Rows[1].Status);
         var stored = h.Store.Rows[1].Result!;
         Assert.AreEqual(ReviewFindings.Open, stored.Findings.Single().Status, "only the posted finding is followed");
@@ -169,11 +169,11 @@ public sealed class ReviewServiceTests
         Assert.AreEqual(PullRequestThreadStatus.Fixed, h.PullRequests.ThreadStatus[101], "a fixed finding's thread is resolved");
         Assert.AreEqual((102, "Still open in `def5678`: the tag is still `latest` in azure-pipelines.yml:44."), (h.PullRequests.Replies[1].Thread, h.PullRequests.Replies[1].Text));
         Assert.IsFalse(h.PullRequests.ThreadStatus.ContainsKey(102), "still active");
-        StringAssert.StartsWith(h.PullRequests.Threads.Last().Text, "🔴 **Liveness probe now hits the DB**", "a new problem gets its thread");
+        StringAssert.StartsWith(h.PullRequests.Threads.Last().Text, "🔴 Blocker · **Liveness probe now hits the DB**", "a new problem gets its thread");
         var main = h.PullRequests.Edited[103];
         StringAssert.StartsWith(main, "**Review** · 3 finding(s): 2 open, 1 fixed · checked at def5678");
-        StringAssert.Contains(main, "| ✅ | Readiness probe path is wrong |");
-        StringAssert.Contains(main, "| 🔴 | Liveness probe now hits the DB |");
+        StringAssert.Contains(main, "| 🔴 Blocker | Fixed | Readiness probe path is wrong |");
+        StringAssert.Contains(main, "| 🔴 Blocker | Open | Liveness probe now hits the DB |");
         Assert.IsTrue(h.Chat.SentText.Any(t => t.Contains("re-checked at def5678:** 1 fixed ✅, 2 open, 1 new", StringComparison.Ordinal)));
         Assert.AreEqual("def5678aa", h.Store.Rows[1].HeadCommit);
         Assert.IsFalse(h.PullRequests.ThreadStatus.ContainsKey(103), "findings still open: the main message stays active");
@@ -380,7 +380,7 @@ public sealed class ReviewServiceTests
 
         var entries = h.Inbox.Entries.ToList();
         Assert.IsTrue(entries.All(e => (e.Source, e.SourceId, e.Recipient, e.Title) == ("review", 1L, "tngo", "🔍 PR !3944 Deploy to AKS")));
-        Assert.IsTrue(entries.Any(e => e.Message.Markdown.Contains("**1.** 🔴 **Readiness probe path is wrong**", StringComparison.Ordinal)), "the findings");
+        Assert.IsTrue(entries.Any(e => e.Message.Markdown.Contains("**1.** 🔴 Blocker · **Readiness probe path is wrong**", StringComparison.Ordinal)), "the findings");
         Assert.IsTrue(entries.Any(e => e.Message.Markdown.Contains("Posted 2 finding(s)", StringComparison.Ordinal)));
     }
 

@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Agentd.Application.Ideas;
 using Agentd.Domain.Messaging;
-using Agentd.Domain.Repositories;
 
 namespace Agentd.Application.Reviews;
 
@@ -243,31 +242,32 @@ public static partial class ReviewFindings
         for (var i = 0; i < result.Findings.Count; i++)
         {
             var f = result.Findings[i];
-            lines.Add($"**{i + 1}.** {Mark(f)} **{f.Title.Trim()}**{Tag(f)}{Where(f, " · ")}");
+            lines.Add($"**{i + 1}.** {Label(f.Severity)}{StatusNote(f)} · **{f.Title.Trim()}**{Tag(f)}{Where(f, " · ")}");
             lines.AddRange(Body(f).Select(l => $"   {l}"));
         }
 
-        lines.Add(string.Empty);
-        lines.Add(Legend);
         return string.Join('\n', lines);
     }
 
-    /// <summary>A finding's own PR thread, at its line: the title, why, and the fix. Short on purpose.</summary>
+    /// <summary>
+    /// A finding's own PR thread, at its line: the severity in words, the title, why, and the fix, a blank line apart. Short on
+    /// purpose.
+    /// </summary>
     public static string ThreadText(ReviewFinding finding)
     {
         ArgumentNullException.ThrowIfNull(finding);
-        return string.Join('\n', [$"{Icon(finding.Severity)} **{finding.Title.Trim()}**{Tag(finding)}", .. Body(finding)]);
+        return string.Join("\n\n", [$"{Label(finding.Severity)} · **{finding.Title.Trim()}**{Tag(finding)}", .. Body(finding)]);
     }
 
     /// <summary>
-    /// The PR's main review message: every posted finding with its status (✅ once fixed), edited in place after each
-    /// re-check. <paramref name="checkedAt"/> is the commit the statuses are about.
+    /// The PR's main review message: every posted finding with its severity and status in words, edited in place after each
+    /// re-check. <paramref name="checkedAt"/> is the commit the statuses are about. Where is plain text, not a link: Azure
+    /// DevOps opens a comment's links in a new tab.
     /// </summary>
     /// <param name="result">The posted findings.</param>
     /// <param name="checkedAt">The commit the statuses are about.</param>
     /// <param name="rechecks">agentd re-checks after pushes (<c>!review</c>); a review page's post doesn't.</param>
-    /// <param name="pullRequest">The PR's web page (<see cref="PullRequestUrl"/>): each finding's file links to its thread.</param>
-    public static string MainMessage(ReviewResult result, string? checkedAt, bool rechecks = true, Uri? pullRequest = null)
+    public static string MainMessage(ReviewResult result, string? checkedAt, bool rechecks = true)
     {
         ArgumentNullException.ThrowIfNull(result);
         var open = result.Findings.Count(f => (f.Status ?? Open) == Open);
@@ -280,13 +280,9 @@ public static partial class ReviewFindings
         };
         if (result.Findings.Count > 0)
         {
-            lines.AddRange([string.Empty, "| | Finding | Where | What to do |", "|---|---|---|---|"]);
-            lines.AddRange(result.Findings.Select(f => $"| {Mark(f)} | {Cell(f.Title)} | {Link(f, pullRequest)} | {Cell(Short(f.Suggestion))} |"));
-        }
-
-        if (result.Findings.Count > 0)
-        {
-            lines.AddRange([string.Empty, Legend, rechecks ? "Reply on a finding's thread if you disagree. agentd checks again after every push." : "Reply on a finding's thread if you disagree."]);
+            lines.AddRange([string.Empty, "| Severity | Status | Finding | Where / What to do |", "|---|---|---|---|"]);
+            lines.AddRange(result.Findings.Select(f => $"| {Label(f.Severity)} | {StatusWord(f)} | {Cell(f.Title)} | {WhereAndFix(f)} |"));
+            lines.AddRange([string.Empty, rechecks ? "Reply on a finding's thread if you disagree. agentd checks again after every push." : "Reply on a finding's thread if you disagree."]);
         }
 
         return string.Join('\n', lines);
@@ -302,31 +298,35 @@ public static partial class ReviewFindings
         return result.Findings.All(f => (f.Status ?? Open) != Open);
     }
 
-    public const string Legend = "🔴 blocker · 🟠 major · 🟡 minor · ✅ fixed · ⚪ closed";
-
-    /// <summary>The severity's icon (older reviews' breaks, performance and nit included).</summary>
-    public static string Icon(string severity) => severity switch
+    /// <summary>
+    /// The severity in words (older reviews' breaks, performance and nit included). Only a blocker gets an icon, red, so it
+    /// stands out without relying on colour alone.
+    /// </summary>
+    public static string Label(string severity) => severity switch
     {
-        Major or Performance => "🟠",
-        Minor or "nit" => "🟡",
-        _ => "🔴",
+        Major or Performance => "Major",
+        Minor or "nit" => "Minor",
+        _ => "🔴 Blocker",
     };
 
     /// <summary>The area, and the confidence when it isn't high: <c> · security</c>, <c> · tests · medium confidence</c>.</summary>
     private static string Tag(ReviewFinding f) =>
         (f.Area is { Length: > 0 } a ? $" · {a}" : string.Empty) + (f.Confidence is ReviewRubric.Medium or ReviewRubric.Low ? $" · {f.Confidence} confidence" : string.Empty);
 
-    /// <summary>The status icon once there is one, otherwise the severity's.</summary>
-    public static string Mark(ReviewFinding finding)
+    /// <summary>The finding's status in words: Open (also before it has one), Fixed or Closed.</summary>
+    public static string StatusWord(ReviewFinding finding)
     {
         ArgumentNullException.ThrowIfNull(finding);
         return finding.Status switch
         {
-            Fixed => "✅",
-            Closed => "⚪",
-            _ => Icon(finding.Severity),
+            Fixed => "Fixed",
+            Closed => "Closed",
+            _ => "Open",
         };
     }
+
+    /// <summary>A fixed or closed finding's status after its severity in chat, e.g. <c> (fixed)</c>; nothing while it's open.</summary>
+    private static string StatusNote(ReviewFinding f) => f.Status is Fixed or Closed ? $" ({f.Status})" : string.Empty;
 
     private static IEnumerable<string> Body(ReviewFinding f)
     {
@@ -353,19 +353,9 @@ public static partial class ReviewFindings
     private static string Where(ReviewFinding f, string prefix) =>
         f.File is null ? string.Empty : $"{prefix}`{f.File}{(f.Line is { } l ? $":{l}" : string.Empty)}`";
 
-    /// <summary>The PR's web page, <c>https://dev.azure.com/{org}/{project}/_git/{repo}/pullrequest/{id}</c>.</summary>
-    public static Uri PullRequestUrl(AzureDevOpsRepo repo, int pullRequestId)
-    {
-        ArgumentNullException.ThrowIfNull(repo);
-        return new($"https://dev.azure.com/{Uri.EscapeDataString(repo.Organization)}/{Uri.EscapeDataString(repo.Project)}/_git/{Uri.EscapeDataString(repo.Name)}/pullrequest/{pullRequestId}");
-    }
-
-    /// <summary>The finding's <c>file:line</c>, linked to its thread on the PR (<c>?discussionId=</c>) once it's posted.</summary>
-    private static string Link(ReviewFinding f, Uri? pullRequest)
-    {
-        var where = Where(f, string.Empty);
-        return pullRequest is null || f.Thread is not { } thread || where.Length == 0 ? where : $"[{where}]({pullRequest.AbsoluteUri}?discussionId={thread})";
-    }
+    /// <summary>The finding's <c>file:line</c>, and the fix below it in the same cell (the finding's thread has all of it).</summary>
+    private static string WhereAndFix(ReviewFinding f) =>
+        string.Join("<br>", new[] { Where(f, string.Empty), Cell(Short(f.Suggestion)) }.Where(p => p.Length > 0));
 
     /// <summary>The fix, cut to one table cell's worth; the finding's thread has all of it.</summary>
     private static string Short(string? suggestion)
