@@ -81,7 +81,7 @@ public sealed class ReviewSessionSendTests
         var text = (await Send().SendAsync(id, ReviewSessionSend.AsText, default)).Value!.Text!;
         var toPr = await Send().SendAsync(id, ReviewSessionSend.ToPullRequest, default);
 
-        StringAssert.Contains(text, "1. 🔴 **Unbounded read** · `src/Sync.cs:41`\n   Page it by key, 5000 at a time.");
+        StringAssert.Contains(text, "1. 🔴 Blocker · **Unbounded read** · `src/Sync.cs:41`\n   Page it by key, 5000 at a time.");
         StringAssert.Contains(text, "3. 💬 On `src/Sync.cs:58`: make the size config", "the dropped one isn't numbered");
         Assert.AreEqual("conflict", toPr.Error!.Code, "already sent");
     }

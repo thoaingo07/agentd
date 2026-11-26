@@ -136,7 +136,7 @@ internal static class ReviewCommand
         foreach (var f in result.Findings)
         {
             var where = f.File is null ? string.Empty : $" · `{f.File}{(f.Line is { } l ? string.Create(CultureInfo.InvariantCulture, $":{l}") : string.Empty)}`";
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{++n}. {ReviewFindings.Icon(f.Severity)} **{f.Title}**{where}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{++n}. {ReviewFindings.Label(f.Severity)} · **{f.Title}**{where}");
             if (!string.IsNullOrWhiteSpace(f.Detail))
             {
                 sb.AppendLine(CultureInfo.InvariantCulture, $"   {f.Detail.Trim().ReplaceLineEndings(" ")}");

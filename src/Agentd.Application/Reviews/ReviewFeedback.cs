@@ -28,7 +28,7 @@ public static class ReviewFeedback
         var n = 0;
         foreach (var f in kept)
         {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{++n}. {ReviewFindings.Icon(f.Severity)} **{f.Title}**{(f.Area is null ? string.Empty : $" · {f.Area}")}{At(f.File, f.Line, " · ")}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{++n}. {ReviewFindings.Label(f.Severity)} · **{f.Title}**{(f.Area is null ? string.Empty : $" · {f.Area}")}{At(f.File, f.Line, " · ")}");
             if (!string.IsNullOrWhiteSpace(f.Detail))
             {
                 sb.AppendLine(CultureInfo.InvariantCulture, $"   {f.Detail.Trim().ReplaceLineEndings(" ")}");

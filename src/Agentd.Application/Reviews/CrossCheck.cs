@@ -186,10 +186,10 @@ public sealed class CrossCheck(
             sb.AppendLine().AppendLine(CultureInfo.InvariantCulture, $"⚠️ **{merged.Count(f => ReviewFindings.IsBlocker(f.Finding.Severity))} blocker(s) are still open after the fix rounds: the developer decides.**");
         }
 
-        sb.AppendLine().AppendLine("| | Area | Finding | Where | Reviewers |").AppendLine("|---|---|---|---|---|");
+        sb.AppendLine().AppendLine("| Severity | Area | Finding | Where | Reviewers |").AppendLine("|---|---|---|---|---|");
         foreach (var (f, by) in merged)
         {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"| {ReviewFindings.Icon(f.Severity)} | {f.Area} | {Cell(f.Title)} | {(f.File is null ? string.Empty : $"`{f.File}{(f.Line is { } l ? $":{l}" : string.Empty)}`")} | {by.Count} |");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"| {ReviewFindings.Label(f.Severity)} | {f.Area} | {Cell(f.Title)} | {(f.File is null ? string.Empty : $"`{f.File}{(f.Line is { } l ? $":{l}" : string.Empty)}`")} | {by.Count} |");
         }
 
         return sb.ToString();

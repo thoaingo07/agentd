@@ -47,7 +47,7 @@ public sealed class LocalReviewServerTests
 
         Assert.AreEqual((HttpStatusCode.NoContent, HttpStatusCode.NoContent, HttpStatusCode.Created, HttpStatusCode.OK), (edit.StatusCode, drop.StatusCode, comment.StatusCode, send.StatusCode));
         Assert.AreEqual(".agentd/review.md", await server.Sent.WaitAsync(TimeSpan.FromSeconds(5)));
-        StringAssert.Contains(_written, "1. 🔴 **Unbounded read** · `src/Sync.cs:2`\n   Page it by key, 5000 rows at a time.");
+        StringAssert.Contains(_written, "1. 🔴 Blocker · **Unbounded read** · `src/Sync.cs:2`\n   Page it by key, 5000 rows at a time.");
         StringAssert.Contains(_written, "2. 💬 On `src/Sync.cs:5`: make the size config");
         Assert.DoesNotContain("N+1 lookups", _written!, "dropped findings stay out");
         using var late = await http.PostAsJsonAsync(new Uri("/api/reviews/1/comments", UriKind.Relative), new { text = "too late" });
