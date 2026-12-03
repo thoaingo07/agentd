@@ -174,6 +174,11 @@ public sealed partial class JobDispatcher : IDisposable
                 }
 
                 outcome = await _runner.RunAsync(turn, _runs.Token).ConfigureAwait(false);
+                if (outcome is AgentRunOutcome.NotStarted notStarted)
+                {
+                    // Only the job's own first turn leaves its session uncreated (a profile's turn runs in another session).
+                    outcome = notStarted with { NewSession = notStarted.NewSession && !request.Resume && turn.Session == request.Session };
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

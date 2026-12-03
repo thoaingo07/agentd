@@ -58,6 +58,15 @@ public sealed class ClaudeOptions
     /// <summary>Kill the process when it produces no output for this long.</summary>
     public TimeSpan IdleTimeout { get; set; } = TimeSpan.FromMinutes(30);
 
+    /// <summary>
+    /// How long a missing CLI binary is retried before the turn fails: an npm-installed Claude Code reinstalls
+    /// itself when a session starts, which removes the binary for a few seconds.
+    /// </summary>
+    public TimeSpan StartRetryWindow { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>The pause between those start attempts.</summary>
+    public TimeSpan StartRetryDelay { get; set; } = TimeSpan.FromSeconds(2);
+
     /// <summary>Per-job transcripts: {TranscriptRoot}/wi-{id}/transcript.jsonl</summary>
     public string TranscriptRoot { get; set; } = "~/.agentd/logs";
 
