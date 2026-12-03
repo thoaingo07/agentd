@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -85,6 +86,7 @@ public sealed partial class ClaudeCodeRunner(
         AgentRunOutcome.Exited e => (Application.Prompts.PromptOutcomes.Error, e.Summary?.ErrorSubtype ?? $"exit code {e.ExitCode}"),
         AgentRunOutcome.TimedOut => (Application.Prompts.PromptOutcomes.Timeout, null),
         AgentRunOutcome.UsageLimited => (Application.Prompts.PromptOutcomes.UsageLimit, null),
+        AgentRunOutcome.NotStarted n => (Application.Prompts.PromptOutcomes.Error, n.Reason),
         _ => (Application.Prompts.PromptOutcomes.Cancelled, null),
     };
 
@@ -124,7 +126,19 @@ public sealed partial class ClaudeCodeRunner(
             psi.Environment[key] = value;
         }
 
-        using var process = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start '{o.Binary}'.");
+        var (launched, notStarted) = await StartAsync(psi, o, request.JobId.Value, cancellationToken).ConfigureAwait(false);
+        if (launched is null)
+        {
+            tokens.Revoke(request.JobId);
+            if (mcpConfig is not null)
+            {
+                File.Delete(mcpConfig);
+            }
+
+            return notStarted! with { NewSession = !request.Resume };
+        }
+
+        using var process = launched;
         process.StandardInput.Close();
         var run = new Running(process);
         _running[request.JobId.Value] = run;
@@ -198,6 +212,45 @@ public sealed partial class ClaudeCodeRunner(
 
         return new AgentRunOutcome.Exited(process.ExitCode, tracker.Summary);
     }
+
+    /// <summary>
+    /// Starts the CLI. An npm-installed Claude Code reinstalls itself (delete, then write) when a session starts, so the
+    /// binary can be missing for a few seconds: a missing binary is retried for <see cref="ClaudeOptions.StartRetryWindow"/>.
+    /// A missing worktree, or a binary still missing after that, is <see cref="AgentRunOutcome.NotStarted"/>.
+    /// </summary>
+    private async Task<(Process? Process, AgentRunOutcome.NotStarted? NotStarted)> StartAsync(ProcessStartInfo psi, ClaudeOptions o, long jobId, CancellationToken cancellationToken)
+    {
+        var deadline = DateTimeOffset.UtcNow + o.StartRetryWindow;
+        while (true)
+        {
+            if (!Directory.Exists(psi.WorkingDirectory))
+            {
+                return (null, new AgentRunOutcome.NotStarted($"its worktree '{psi.WorkingDirectory}' is missing.", false));
+            }
+
+            try
+            {
+                return (Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start '{o.Binary}'."), null);
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode is 2 or 13 or 26)   // ENOENT, EACCES, ETXTBSY: mid-update
+            {
+                if (DateTimeOffset.UtcNow >= deadline)
+                {
+                    LogStartFailed(logger, ex, jobId, o.Binary);
+                    return (null, new AgentRunOutcome.NotStarted($"'{o.Binary}' couldn't be started ({ex.Message}).", false));
+                }
+
+                LogStartRetry(logger, jobId, o.Binary, ex.NativeErrorCode);
+                await Task.Delay(o.StartRetryDelay, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Job {JobId}: '{Binary}' couldn't be started (error {Code}); retrying, it may be updating")]
+    private static partial void LogStartRetry(ILogger logger, long jobId, string binary, int code);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Job {JobId}: '{Binary}' couldn't be started")]
+    private static partial void LogStartFailed(ILogger logger, Exception exception, long jobId, string binary);
 
     /// <summary>The step line never fails a run.</summary>
     private async Task AnnounceAsync(AgentRunRequest request, string? model)

@@ -193,6 +193,8 @@ and are validated at startup. Secrets are only supplied through env vars or a se
         "AllowedTools": ["Read", "Edit", "Write", "Bash(git:*)", "Bash(dotnet test:*)"],
         "MaxTurns": 200,
         "IdleTimeout": "00:30:00",         // kill a hung process
+        "StartRetryWindow": "00:01:00",    // a missing binary is retried (npm reinstalls Claude Code when a session starts);
+                                           // a turn that never starts fails, and a first turn's session is dropped so !retry starts fresh
         "WaitForHumanTimeout": "3.00:00:00" // give up waiting for an answer
       }
     },

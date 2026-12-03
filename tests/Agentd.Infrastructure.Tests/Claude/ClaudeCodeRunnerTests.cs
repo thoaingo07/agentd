@@ -52,6 +52,48 @@ public sealed class ClaudeCodeRunnerTests
     }
 
     [TestMethod]
+    public async Task A_binary_that_is_missing_while_it_updates_is_retried_until_it_is_back()
+    {
+        var real = Script("cat \"$FIXTURE\"");
+        var path = Path.Combine(_dir, "claude-updating");
+        var (runner, _, _) = Runner(path, startRetry: TimeSpan.FromSeconds(10));
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(300);
+            File.Copy(real, path);   // keeps the executable mode
+        });
+
+        var outcome = await runner.RunAsync(Request(resume: false), default);
+
+        Assert.AreEqual(0, ((AgentRunOutcome.Exited)outcome).ExitCode);
+    }
+
+    [TestMethod]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    public async Task A_binary_that_stays_missing_is_a_turn_that_never_started(bool resume, bool newSession)
+    {
+        var (runner, _, tokens) = Runner(Path.Combine(_dir, "no-such-claude"), startRetry: TimeSpan.FromMilliseconds(200));
+
+        var outcome = await runner.RunAsync(Request(resume), default);
+
+        var notStarted = (AgentRunOutcome.NotStarted)outcome;
+        Assert.AreEqual(newSession, notStarted.NewSession, "only a first turn leaves the session uncreated");
+        StringAssert.Contains(notStarted.Reason, "no-such-claude");
+        Assert.Contains(42L, tokens.Revoked);
+    }
+
+    [TestMethod]
+    public async Task A_missing_worktree_is_not_retried()
+    {
+        var (runner, _, _) = Runner(Script("cat \"$FIXTURE\""), startRetry: TimeSpan.FromMinutes(5));
+
+        var outcome = await runner.RunAsync(Request(resume: true) with { Worktree = new WorktreePath(Path.Combine(_dir, "gone")) }, default);
+
+        StringAssert.Contains(((AgentRunOutcome.NotStarted)outcome).Reason, "worktree");
+    }
+
+    [TestMethod]
     public async Task Arguments_use_session_id_first_and_resume_later_with_safe_values()
     {
         var (runner, _, _) = Runner(Script("printf '%s\\n' \"$@\" > \"$OUT/args.txt\"; cat \"$FIXTURE\""));
@@ -391,9 +433,17 @@ public sealed class ClaudeCodeRunnerTests
 
     private readonly Application.Jobs.JobActivity _activity = new();
 
-    private (ClaudeCodeRunner Runner, RecordingEvents Events, FakeTokens Tokens) Runner(string binary, TimeSpan? idle = null, string? mcpUrl = null, IStepAnnouncer? steps = null, PromptRecorder? prompts = null)
+    private (ClaudeCodeRunner Runner, RecordingEvents Events, FakeTokens Tokens) Runner(string binary, TimeSpan? idle = null, string? mcpUrl = null, IStepAnnouncer? steps = null, PromptRecorder? prompts = null, TimeSpan? startRetry = null)
     {
-        var options = new ClaudeOptions { Binary = binary, TranscriptRoot = Path.Combine(_dir, "logs"), IdleTimeout = idle ?? TimeSpan.FromMinutes(1), McpUrl = mcpUrl };
+        var options = new ClaudeOptions
+        {
+            Binary = binary,
+            TranscriptRoot = Path.Combine(_dir, "logs"),
+            IdleTimeout = idle ?? TimeSpan.FromMinutes(1),
+            McpUrl = mcpUrl,
+            StartRetryWindow = startRetry ?? TimeSpan.Zero,
+            StartRetryDelay = TimeSpan.FromMilliseconds(50),
+        };
         var events = new RecordingEvents();
         var tokens = new FakeTokens();
         return (new ClaudeCodeRunner(Options.Create(options), events, tokens, _activity, NullLogger<ClaudeCodeRunner>.Instance, steps: steps, prompts: prompts), events, tokens);

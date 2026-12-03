@@ -30,6 +30,12 @@ public abstract record AgentRunOutcome
 
     /// <summary>The Claude subscription (or provider) hit its usage limit; retry after <see cref="ResetAt"/>.</summary>
     public sealed record UsageLimited(DateTimeOffset? ResetAt) : AgentRunOutcome;
+
+    /// <summary>
+    /// The agent process never started (e.g. the CLI binary was missing while it updated itself). When
+    /// <see cref="NewSession"/> is true the turn was the job's first, so its Claude session was never created.
+    /// </summary>
+    public sealed record NotStarted(string Reason, bool NewSession) : AgentRunOutcome;
 }
 
 /// <summary>Runs Claude Code processes (implemented in Infrastructure.Claude).</summary>

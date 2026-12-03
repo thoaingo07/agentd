@@ -51,6 +51,7 @@ public sealed class HandleAgentExitHandler(
         {
             AgentRunOutcome.UsageLimited u => job.Defer(u.ResetAt ?? clock.UtcNow.Add(options.Value.UsageLimitBackoff), "Claude usage limit reached; waiting for it to reset."),
             AgentRunOutcome.Cancelled => job.Cancel("runner"),
+            AgentRunOutcome.NotStarted n => job.FailToStart($"The agent didn't start: {n.Reason}", n.NewSession),
             AgentRunOutcome.TimedOut => job.Fail("The agent stopped producing output (idle timeout)."),
             AgentRunOutcome.Exited { Summary.IsError: true } e => job.Fail($"The agent ended with an error ({e.Summary.ErrorSubtype ?? "unknown"}) without calling finish."),
             AgentRunOutcome.Exited e => job.Fail($"The agent exited (code {e.ExitCode}) without calling finish."),

@@ -448,6 +448,21 @@ public sealed class Job : AggregateRoot<JobId>
         return Result.Ok;
     }
 
+    /// <summary>
+    /// The agent process never started. On the job's first turn its Claude session was never created, so it's
+    /// forgotten: a retry then starts a fresh session with the full task instead of resuming one that doesn't exist.
+    /// </summary>
+    public Result FailToStart(string reason, bool sessionNeverCreated)
+    {
+        var failed = Fail(reason);
+        if (failed.IsSuccess && sessionNeverCreated)
+        {
+            Session = null;
+        }
+
+        return failed;
+    }
+
     public Result Cancel(string by)
     {
         if (State.IsTerminal())
