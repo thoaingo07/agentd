@@ -41,7 +41,7 @@ async function run(action: 'test' | 'add'): Promise<void> {
         matchAreaPaths: form.areaPaths.split(/[\n,]/).map((p) => p.trim()).filter((p) => p.length > 0),
       })
       Object.assign(form, { url: '', name: '', baseBranch: '', matchTag: '', areaPaths: '' })
-      check.value = { ok: true, message: `Added ${added.name} (base branch ${added.baseBranch}). It's cloned when the daemon restarts.`, fix: null }
+      check.value = { ok: true, message: `Added ${added.name} (base branch ${added.baseBranch}). agentd registers it within a few seconds.`, fix: null }
     }
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : 'Something went wrong.'
