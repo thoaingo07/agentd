@@ -140,7 +140,9 @@ public static class BffModule
         // Settings: the setup steps again, for Admins (antiforgery from the /api group), with Health instead of Finish.
         // Same shapes as /api/setup, so the contract (openapi.json) documents them once, there.
         api.MapGroup("/settings").RequireAuthorization(p => p.RequireRole("Admin")).MapSetupSteps("Settings", finish: false).ExcludeFromDescription();
-        endpoints.MapHub<EventsHub>(EventsHub.Path).RequireAuthorization();
+        // WebSockets only: the origin guard (HubOriginGuard) needs the Origin header, which browsers send on the WebSocket
+        // handshake but not on same-origin GETs, so Server-Sent Events and long polling could never pass it anyway.
+        endpoints.MapHub<EventsHub>(EventsHub.Path, o => o.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.WebSockets).RequireAuthorization();
         return api;
     }
 }

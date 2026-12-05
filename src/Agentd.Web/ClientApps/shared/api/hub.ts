@@ -1,5 +1,5 @@
 // The live event connection (/hubs/events). Stores talk to this small interface, so tests inject a fake.
-import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
+import { HttpTransportType, HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import type { AgentEvent } from './types'
 
 export const hubPath = '/hubs/events'
@@ -17,7 +17,9 @@ export interface EventConnection {
 
 function signalR(): EventConnection {
   const connection = new HubConnectionBuilder()
-    .withUrl(hubPath)
+    // WebSockets only, like the server: the other transports' same-origin GETs carry no Origin header, so the hub's
+    // origin guard refuses them (403), and SignalR 11 stalls on that 403 instead of retrying.
+    .withUrl(hubPath, { transport: HttpTransportType.WebSockets })
     .withAutomaticReconnect([0, 1000, 2000, 5000, 10000, 30000])
     .configureLogging(LogLevel.Warning)
     .build()
