@@ -202,3 +202,10 @@ jobs:
           docker run --rm agentd:ci doctor | tee doctor.txt || true
           grep -q "Claude Code CLI: " doctor.txt
 
+      # The Kubernetes chart (deployment.md §7D) lints and renders, with and without the cloudflared sidecar.
+      - name: Helm chart
+        run: |
+          helm lint deploy/helm/agentd --set database.existingSecret=db
+          helm template t deploy/helm/agentd --set database.existingSecret=db > /dev/null
+          helm template t deploy/helm/agentd --set database.existingSecret=db --set cloudflared.enabled=true --set cloudflared.tokenSecret=cf --set 'secretEnvFrom[0]=s' > /dev/null
+

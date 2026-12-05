@@ -1,0 +1,10 @@
+agentd is starting ({{ include "agentd.image" . }}).
+
+First run: the one-time setup link is in the log:
+  kubectl -n {{ .Release.Namespace }} logs statefulset/{{ include "agentd.fullname" . }} -c agentd | grep -i setup
+Open it through a port-forward (the UI listens on 127.0.0.1 in the pod):
+  kubectl -n {{ .Release.Namespace }} port-forward statefulset/{{ include "agentd.fullname" . }} {{ .Values.port }}:{{ .Values.port }}
+
+Checks and secrets inside the pod:
+  kubectl -n {{ .Release.Namespace }} exec -it statefulset/{{ include "agentd.fullname" . }} -c agentd -- agentd doctor
+  kubectl -n {{ .Release.Namespace }} exec -it statefulset/{{ include "agentd.fullname" . }} -c agentd -- agentd secrets set AzureDevOps:Pat

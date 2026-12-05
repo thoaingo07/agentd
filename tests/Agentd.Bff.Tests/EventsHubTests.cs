@@ -25,6 +25,24 @@ public sealed class EventsHubTests
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(20);
 
     [TestMethod]
+    public async Task Negotiation_offers_only_websockets()
+    {
+        // Browsers send no Origin header on same-origin GETs, so the origin guard refuses Server-Sent Events and long
+        // polling; offering them made SignalR clients fall back to a 403 and stall while reconnecting.
+        await using var host = await HubHost.StartAsync();
+        using var http = new HttpClient(host.Server.CreateHandler()) { BaseAddress = host.Server.BaseAddress };
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{EventsHub.Path}/negotiate?negotiateVersion=1");
+        request.Headers.Add("Origin", "http://localhost");
+
+        using var response = await http.SendAsync(request);
+        using var body = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.AreEqual(System.Net.HttpStatusCode.OK, response.StatusCode);
+        CollectionAssert.AreEqual(new[] { "WebSockets" },
+            body.RootElement.GetProperty("availableTransports").EnumerateArray().Select(t => t.GetProperty("transport").GetString()).ToArray());
+    }
+
+    [TestMethod]
     public async Task Replays_then_streams_live_without_gaps_or_duplicates()
     {
         await using var host = await HubHost.StartAsync();
@@ -215,9 +233,17 @@ public sealed class EventsHubTests
             var connection = new HubConnectionBuilder()
                 .WithUrl(new Uri(Server.BaseAddress, EventsHub.Path), o =>
                 {
+                    // The hub takes WebSockets only (like the browser app): the in-memory server's WebSocket client, with the
+                    // Origin header the hub's origin guard requires on the negotiate request and the handshake.
                     o.HttpMessageHandlerFactory = _ => Server.CreateHandler();
-                    o.Transports = HttpTransportType.LongPolling;
+                    o.Transports = HttpTransportType.WebSockets;
                     o.Headers["Origin"] = "http://localhost";
+                    o.WebSocketFactory = async (context, cancellationToken) =>
+                    {
+                        var client = Server.CreateWebSocketClient();
+                        client.ConfigureRequest = request => request.Headers.Origin = "http://localhost";
+                        return await client.ConnectAsync(context.Uri, cancellationToken);
+                    };
                 })
                 .Build();
             var client = new Client(connection);
