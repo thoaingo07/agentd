@@ -64,6 +64,36 @@ public sealed class RunLifecycleTests
     }
 
     [TestMethod]
+    public async Task A_first_turn_that_never_started_is_retried_with_a_fresh_session_and_the_full_task()
+    {
+        var t = new TestContext();
+        var first = await t.RunningJobAsync(1234);
+
+        var state = await t.AgentExit().Handle(new HandleAgentExit(first.JobId, new AgentRunOutcome.NotStarted("'claude' couldn't be started.", NewSession: true)), CancellationToken.None);
+        await new RetryJobHandler(t.Jobs).Handle(new RetryJob(first.JobId), CancellationToken.None);
+        var retried = (await t.StartNext().Handle(new StartNextJob("w1"), CancellationToken.None)).Value!;
+
+        Assert.AreEqual(JobState.Failed, state.Value);
+        Assert.IsFalse(retried.Resume, "there's no conversation to resume");
+        Assert.AreNotEqual(first.Session, retried.Session);
+        StringAssert.Contains(retried.Prompt, "Work item 1234: Fix login");
+    }
+
+    [TestMethod]
+    public async Task A_resumed_turn_that_never_started_keeps_its_session()
+    {
+        var t = new TestContext();
+        var first = await t.RunningJobAsync();
+
+        await t.AgentExit().Handle(new HandleAgentExit(first.JobId, new AgentRunOutcome.NotStarted("'claude' couldn't be started.", NewSession: false)), CancellationToken.None);
+
+        var job = t.Jobs.Get(first.JobId);
+        Assert.AreEqual(JobState.Failed, job.State);
+        Assert.AreEqual(first.Session, job.Session);
+        StringAssert.Contains(job.LastError, "The agent didn't start");
+    }
+
+    [TestMethod]
     public async Task Usage_limit_defers_the_job_until_reset_then_resumes_the_same_session()
     {
         var t = new TestContext();

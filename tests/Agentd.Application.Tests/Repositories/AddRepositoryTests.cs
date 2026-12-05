@@ -94,4 +94,16 @@ public sealed class AddRepositoryTests
         Assert.IsEmpty(second.Seeded, "already registered with the same settings");
         Assert.AreEqual("develop", _registry.Repositories.Single().BaseBranch);
     }
+
+    [TestMethod]
+    public async Task Seeding_a_given_list_uses_it_instead_of_the_start_up_configuration()
+    {
+        var handler = new SeedRepositoriesHandler(_registry, Handler(), Microsoft.Extensions.Options.Options.Create(new RepositorySeedOptions()));
+        var added = new RepositorySeed { Url = "git@erm-azdo:v3/ermsystem/Portal/sysmin", BaseBranch = "main" };
+
+        var result = (await handler.Handle(new SeedRepositories([added]), CancellationToken.None)).Value!;
+
+        CollectionAssert.AreEqual(new[] { "sysmin" }, result.Seeded.ToArray());
+        Assert.AreEqual("main", _registry.Repositories.Single().BaseBranch);
+    }
 }

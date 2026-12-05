@@ -90,6 +90,11 @@ Repositories aren't local folders in config. agentd **clones and owns** them:
   - stores the registration in the **`repositories`** table (the config file can seed entries too);
   - creates a **bare clone** in `~/.agentd/repos/…` (`git clone --bare`, plus a refspec so
     `origin/*` branches exist).
+- **Config entries without a restart (added 2026-12-05):** `Agentd:Repositories:Items` is seeded at start, and
+  `RepositoryConfigWatcher` checks agentd.json's write time every 15 s. When it changed (Settings → Repositories, or an
+  edit by hand), it reads the file's list again and seeds it, registering and cloning new entries and updating changed
+  ones. The file is read directly, because the running configuration doesn't reload agentd.json. Taking an entry out of
+  the file doesn't unregister it; Settings' remove does both.
 - **Each job:** `git fetch` in the bare clone → `git worktree add ~/.agentd/worktrees/<repo>/wi-<id> -b ai/<id>-<slug> origin/<base>`.
   Many jobs on the same repo share one clone, so the fetch is cheap.
 - **Matching a work item to a repo** is unchanged: a `repo:<name>` tag wins, otherwise the longest

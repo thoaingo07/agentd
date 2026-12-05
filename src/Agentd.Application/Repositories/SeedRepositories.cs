@@ -6,8 +6,12 @@ using Microsoft.Extensions.Options;
 
 namespace Agentd.Application.Repositories;
 
-/// <summary>Register the repositories declared in configuration (<c>Agentd:Repositories:Items</c>).</summary>
-public sealed record SeedRepositories;
+/// <summary>
+/// Register the repositories declared in configuration (<c>Agentd:Repositories:Items</c>) at start, or <paramref name="Items"/>:
+/// agentd.json's list as it is now, read again when the file changes (Settings, or an edit by hand), so a new repository
+/// needs no restart. Only adds and updates: a repository taken out of the list stays registered (Settings unregisters it).
+/// </summary>
+public sealed record SeedRepositories(IReadOnlyList<RepositorySeed>? Items = null);
 
 /// <summary>Seeded repository names, and one message per entry that could not be registered.</summary>
 public sealed record SeedResult(IReadOnlyList<string> Seeded, IReadOnlyList<string> Errors);
@@ -22,7 +26,8 @@ public sealed class SeedRepositoriesHandler(
         var existing = await registry.ListAsync(cancellationToken).ConfigureAwait(false);
         var seeded = new List<string>();
         var errors = new List<string>();
-        foreach (var seed in options.Value.Items)
+        ArgumentNullException.ThrowIfNull(command);
+        foreach (var seed in command.Items ?? [.. options.Value.Items])
         {
             // Already registered with the same URL and settings: skip the network round trip.
             if (RemoteUrl.Parse(seed.Url) is { IsSuccess: true } url
