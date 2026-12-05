@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddSingleton<Application.Reviews.IReviewStore, ReviewStore>();
         services.AddSingleton<Application.Chats.IChatStore, ChatStore>();
         services.AddSingleton<IAdoUserConnections, AdoUserConnectionStore>();
+        services.AddSingleton<Application.Setup.IConfigDatabase, ConfigDatabase>();
         services.AddSingleton<Application.Reviews.IReviewSessionStore, ReviewSessionStore>();
         services.AddSingleton<Application.Incidents.IIncidentStore, IncidentStore>();
         services.AddSingleton<Application.Artifacts.IArtifactStore, ArtifactStore>();

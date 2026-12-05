@@ -142,3 +142,6 @@ public sealed class ReviewProfiles : SqlMigration;
 
 [Migration(2026_11_12_0001, "Jobs record their work item's organization; one active job per organization and work item")]
 public sealed class WorkItemOrg : SqlMigration;
+
+[Migration(2026_12_05_0001, "Configuration, secrets and the Data Protection key ring in the database")]
+public sealed class ConfigInDb : SqlMigration;
