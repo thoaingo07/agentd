@@ -65,7 +65,7 @@ public sealed record ChatStep(bool Enabled, string? GuildId, string? ChannelId, 
 /// <param name="UserDiscordId">Your Discord user ID.</param>
 public sealed record ChatInput(bool Enabled, string? GuildId, string? ChannelId, string? BotToken, string? UserName, string? UserDiscordId);
 
-/// <summary>A repository in <c>Agentd:Repositories:Items</c> (the daemon registers and clones these at start).</summary>
+/// <summary>A repository in <c>Agentd:Repositories:Items</c> (the daemon registers and clones these at start, and when agentd.json changes).</summary>
 public sealed record RepositoryEntry(string Url, string? Name, string? BaseBranch, string? MatchTag, IReadOnlyList<string> MatchAreaPaths);
 
 /// <param name="Url">The clone URL (Azure DevOps, SSH or HTTPS).</param>
@@ -779,7 +779,7 @@ public sealed class SetupService(
 
     /// <summary>
     /// Adds a repository to <c>agentd.json</c> after reaching it (the default branch is detected, as in <c>agentd repo add</c>).
-    /// The daemon registers and clones it at its next start.
+    /// The running daemon registers and clones it within seconds (<c>RepositoryConfigWatcher</c>).
     /// </summary>
     public async Task<Result<RepositoryEntry>> AddRepositoryAsync(RepositoryInput input, string by, CancellationToken cancellationToken)
     {
