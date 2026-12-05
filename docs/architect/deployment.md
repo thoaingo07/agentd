@@ -416,6 +416,40 @@ USER agentd
 - Inside the image, `agentd doctor` reports the missing database, Azure DevOps and Claude login instead of crashing.
 - CI builds the image on every PR and smoke-tests it.
 
+### D. Kubernetes (Helm, added 2026-12-05)
+
+`deploy/helm/agentd` installs agentd as **one pod** on a cluster with an **external PostgreSQL** (e.g. k0s on a VPS that
+already runs PostgreSQL). It's the Compose setup (§7B) in Kubernetes terms:
+
+- **A StatefulSet with exactly one replica.** agentd polls Azure DevOps and owns its jobs' worktrees and sessions, so two
+  daemons must never run at once; a StatefulSet stops the old pod before it starts the new one.
+- **A volume for `~/.agentd`** (`volumeClaimTemplates`, ReadWriteOnce): config, encrypted secrets, data-protection keys,
+  clones, worktrees, Claude sessions and logs. Agents run inside the pod, as on a VPS (§8.1: one machine per job).
+- **`agentd db migrate`** in an init container before every start (a no-op when up to date).
+- **The database** comes from a Secret you create (`database.existingSecret`, key `connectionString`).
+- **Secrets as environment variables** from Secrets you create (`secretEnvFrom`), e.g. `AGENTD_Claude__OAuthToken` (from
+  `claude setup-token`) and `AGENTD_AzureDevOps__Pat`; or `agentd secrets set` inside the pod (stored encrypted on the
+  volume). Plain settings go in `env` (`AGENTD_<Section>__<Key>`). The pod gets no Kubernetes API token.
+- **The UI stays on 127.0.0.1** inside the pod, for the same reason Compose uses host networking (Mode `None` only trusts
+  local callers): reach it with `kubectl port-forward`, or publish it with the optional **cloudflared sidecar**
+  (`cloudflared.enabled`, Cloudflare Tunnel + Access, §7.1). There's no Ingress. Probes run `curl` inside the pod
+  (`/alive`, `/healthz`), since before setup agentd listens on loopback only.
+- **Settings → Restart now** exits the process; the kubelet starts the container again.
+
+```bash
+kubectl create namespace agentd
+kubectl -n agentd create secret generic agentd-db \
+  --from-literal=connectionString='Host=<pg host>;Port=5432;Username=agentd;Password=<…>;Database=agentd'
+kubectl -n agentd create secret generic agentd-secrets --from-literal=AGENTD_Claude__OAuthToken=<…>
+helm install agentd deploy/helm/agentd -n agentd \
+  --set database.existingSecret=agentd-db --set 'secretEnvFrom[0]=agentd-secrets'
+kubectl -n agentd port-forward statefulset/agentd 7780:7780   # then open the setup link from the log
+```
+
+**Moving an existing install:** keep the new instance's `AGENTD_Scheduler__Enabled=false` until it's verified. Then
+stop the old daemon, restore its database into the new PostgreSQL (`pg_dump` / `pg_restore`), copy its `~/.agentd` into
+the volume (or re-run setup), and turn the scheduler on. Only one agentd may poll a project at a time.
+
 ### C. Later: per-repo dev containers
 
 Each job runs its agent inside the repo's **devcontainer** (`.devcontainer/devcontainer.json`), so

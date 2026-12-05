@@ -1,0 +1,62 @@
+# agentd: one daemon pod. agentd polls Azure DevOps and runs the agents itself, so there is never more than one replica.
+# docs/architect/deployment.md §7D.
+
+image:
+  repository: ghcr.io/thoaingo07/agentd
+  tag: ""            # default: the chart's appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# The external PostgreSQL: a Secret holding the Npgsql connection string, e.g.
+#   kubectl create secret generic agentd-db --from-literal=connectionString='Host=…;Port=5432;Username=agentd;Password=…;Database=agentd'
+database:
+  existingSecret: ""     # required
+  key: connectionString
+  # Run `agentd db migrate` in an init container before every start (a no-op when up to date). The daemon never migrates.
+  migrate: true
+
+# Secrets as environment variables (agentd reads AGENTD_<Section>__<Key>), from Secrets you create, e.g.
+#   kubectl create secret generic agentd-secrets \
+#     --from-literal=AGENTD_Claude__OAuthToken="$(claude setup-token …)" \
+#     --from-literal=AGENTD_AzureDevOps__Pat=…
+# Secrets can also be set inside the pod (`agentd secrets set …`): they are stored encrypted on the volume.
+secretEnvFrom: []        # e.g. [agentd-secrets]
+
+# Plain settings as environment variables (no secrets here). Keys are agentd config keys with __ for ":".
+env:
+  AGENTD_Web__Urls: http://127.0.0.1:7780
+  # AGENTD_Auth__Mode: CloudflareAccess
+  # AGENTD_Web__PublicOrigin: https://agentd.example.com
+  # AGENTD_Scheduler__Enabled: "false"   # keep polling off until this instance replaces the old one
+
+# ~/.agentd: config, encrypted secrets, data-protection keys, clones, worktrees, agent sessions and logs.
+persistence:
+  size: 50Gi
+  storageClass: ""        # "" = the cluster default
+  accessMode: ReadWriteOnce
+
+# The UI stays on 127.0.0.1 inside the pod (Auth Mode None only accepts local callers).
+# Reach it with `kubectl port-forward`, or publish it with a cloudflared sidecar (Cloudflare Tunnel + Access):
+cloudflared:
+  enabled: false
+  image: cloudflare/cloudflared:2026.11.1
+  tokenSecret: ""          # a Secret with the tunnel token
+  tokenKey: token
+
+# Probe port: the port in AGENTD_Web__Urls.
+port: 7780
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 2Gi
+  limits:
+    memory: 8Gi
+
+# Agents run builds and tests in the pod: give them time to stop (agentd pauses running jobs on shutdown).
+terminationGracePeriodSeconds: 75
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
