@@ -61,7 +61,7 @@ internal static class DoctorCommand
         var services = context.Services;
         return
         [
-            ct => Task.FromResult<IReadOnlyList<DoctorResult>>([Configuration(services)]),
+            async ct => [await ConfigurationAsync(services, ct).ConfigureAwait(false)],
             ct => Task.FromResult<IReadOnlyList<DoctorResult>>([Secrets(context)]),
             async ct => [await PostgresAsync(services, ct).ConfigureAwait(false)],
             async ct => [await MinimumAsync("git", "git", ["--version"], DoctorChecks.MinimumGit, "install git 2.40 or later (e.g. sudo apt install git)", warnOnly: true, ct).ConfigureAwait(false)],
@@ -78,11 +78,15 @@ internal static class DoctorCommand
     }
 
     /// <summary>The options validators the daemon runs at startup (e.g. messaging, users).</summary>
-    private static DoctorResult Configuration(IServiceProvider services)
+    private static async Task<DoctorResult> ConfigurationAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
         try
         {
-            services.GetService<IStartupValidator>()?.Validate();
+            if (services.GetService<IAsyncStartupValidator>() is { } validator)
+            {
+                await validator.ValidateAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             services.GetRequiredService<IOptions<Options.AgentdOptions>>().Value.ToString();
             return new("Configuration", true, "valid");
         }
