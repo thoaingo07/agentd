@@ -8,11 +8,11 @@ var postgres = builder.AddPostgres("postgres")
 var database = postgres.AddDatabase("agentd");
 
 // Applies migrations + routines once, then exits; the Host starts only after it succeeded.
-var migrator = builder.AddProject<Projects.Agentd_Migrator>("agentd-migrator")
+var migrator = builder.AddDotnetProject("agentd-migrator", "../Agentd.Migrator/Agentd.Migrator.csproj")
     .WithReference(database)
     .WaitFor(database);
 
-var host = builder.AddProject<Projects.Agentd_Host>("agentd-host")
+var host = builder.AddDotnetProject("agentd-host", "../Agentd.Host/Agentd.Host.csproj")
     .WithArgs("daemon", "run")
     .WithReference(database)
     .WaitForCompletion(migrator)

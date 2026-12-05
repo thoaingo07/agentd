@@ -11,6 +11,7 @@
     <ProjectReference Include="..\Agentd.Migrator\Agentd.Migrator.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
     <PackageReference Include="Aspire.Hosting.JavaScript" />
   </ItemGroup>
