@@ -143,3 +143,33 @@ public interface ISetupLink
     /// <summary>Kills the link for good: setup is complete.</summary>
     void Revoke();
 }
+
+/// <summary>The settings document as saved: <c>agentd.json</c>'s shape (the <c>Agentd</c> section's keys), and its version.</summary>
+public sealed record StoredConfig(string Json, long Version, DateTimeOffset UpdatedAt, string UpdatedBy);
+
+/// <summary>One secret as stored: encrypted by the daemon before it reaches the database.</summary>
+public sealed record StoredSecret(string Key, string ProtectedValue, DateTimeOffset UpdatedAt, string UpdatedBy);
+
+/// <summary>
+/// agentd's configuration in the database (docs/architect/deployment.md §2a): the settings document, the encrypted
+/// secrets and the Data Protection key ring. Each change notifies <c>agentd_config</c>.
+/// </summary>
+public interface IConfigDatabase
+{
+    /// <summary>The settings, or null before anything was saved.</summary>
+    Task<StoredConfig?> GetAsync(CancellationToken cancellationToken);
+
+    /// <summary>Saves <paramref name="json"/> if the stored version is still <paramref name="expectedVersion"/> (0: none yet); the new version, or null when another writer saved first.</summary>
+    Task<long?> SaveAsync(string json, long expectedVersion, string by, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<StoredSecret>> SecretsAsync(CancellationToken cancellationToken);
+
+    Task SetSecretAsync(string key, string protectedValue, string by, CancellationToken cancellationToken);
+
+    Task<bool> RemoveSecretAsync(string key, CancellationToken cancellationToken);
+
+    /// <summary>The Data Protection key ring's elements (XML, as stored).</summary>
+    IReadOnlyList<(string FriendlyName, string Xml)> DataProtectionKeys();
+
+    void AddDataProtectionKey(string friendlyName, string xml);
+}

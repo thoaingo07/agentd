@@ -77,6 +77,27 @@ Verbs parse with **System.CommandLine**, which gives subcommands, help and tab c
 Secrets come from `secrets.json` (or from the environment in containers). `appsettings*.json` stays
 only for development in the repository.
 
+## 2a. Configuration in the database (added 2026-12-05)
+
+So the daemon pod (§7D) and, later, the per-job pods need no config files, agentd's configuration moves into
+PostgreSQL. Only the **bootstrap** stays outside: the connection string and a **master key** (environment variables,
+from a Kubernetes Secret).
+
+| What | Where (migration `202612050001`) | How |
+|---|---|---|
+| Settings (everything in `agentd.json`) | `agentd.config_document`: one JSON document, shaped like `agentd.json` | Versioned: a save names the version it read (`config_save`), so two writers never lose each other's change; the loser re-reads and re-applies. One document, not one row per key, so arrays and sections behave exactly as in `agentd.json`. |
+| Secrets (everything in `secrets.json`) | `agentd.config_secrets`: one row per key, case-insensitive | Encrypted by the daemon with Data Protection before they reach the database. |
+| Data Protection key ring (`~/.agentd/keys`) | `agentd.data_protection_keys` | Each key's XML encrypted with the master key, which never reaches the database: a database dump alone decrypts nothing. |
+
+Every change notifies `agentd_config` on commit (`settings` or `secrets`), so a running daemon reloads without a
+restart. Rollout, one PR each:
+
+1. The tables, routines and `IConfigDatabase` (`ConfigDatabase`): this PR. Nothing uses them yet.
+2. A configuration source over the document and the secrets, in place of `agentd.json` and `secrets.json`, with
+   live reload; `IConfigWriter`, `ISecrets` and the setup state on the database; a one-time import of the existing
+   files on first start.
+3. The key ring in the database, encrypted with the master key; the Helm chart passes the master key.
+
 ---
 
 ## 3. Any repository: managed clones
