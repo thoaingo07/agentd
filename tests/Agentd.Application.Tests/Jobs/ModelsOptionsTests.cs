@@ -47,6 +47,41 @@ public sealed class ModelsOptionsTests
         Assert.Contains(message.Replace("the ", "", StringComparison.Ordinal), result.FailureMessage ?? string.Empty);
     }
 
+    [TestMethod]
+    public void An_antigravity_profile_needs_no_key_or_endpoint_and_may_review()
+    {
+        var (models, jobs) = Config();
+        models.Profiles["gemini"] = new ModelProfile { Runner = "antigravity", Model = "gemini-4-neon-medium" };
+        jobs.Steps["review"] = new StepModel { Profile = "gemini" };
+        jobs.CrossCheck.Enabled = true;
+        jobs.CrossCheck.Reviewers.Add(new StepModel { Profile = "gemini" });
+
+        Assert.IsTrue(Validate(models, jobs).Succeeded);
+        Assert.AreEqual(ModelProfile.GoogleAccount, models.Profiles["gemini"].KindOrDefault);
+    }
+
+    [TestMethod]
+    [DataRow("implement", "can't run job turns yet")]
+    [DataRow("kind", "doesn't work with the Antigravity runner")]
+    [DataRow("runner", "Runner 'Codex' isn't supported")]
+    public void An_antigravity_profile_that_cant_work_fails_startup(string defect, string message)
+    {
+        var (models, jobs) = Config();
+        var gemini = new ModelProfile { Runner = AgentRunners.Antigravity };
+        models.Profiles["gemini"] = gemini;
+        switch (defect)
+        {
+            case "implement": jobs.Steps["implement"] = new StepModel { Profile = "gemini" }; break;
+            case "kind": gemini.Kind = ModelProfile.AnthropicCompatible; break;
+            case "runner": gemini.Runner = "Codex"; break;
+        }
+
+        var result = Validate(models, jobs);
+
+        Assert.IsFalse(result.Succeeded);
+        Assert.Contains(message, result.FailureMessage ?? string.Empty);
+    }
+
     private static (ModelsOptions, JobOptions) Config()
     {
         var models = new ModelsOptions();

@@ -31,7 +31,7 @@ profile is the **process environment**:
 | **Anthropic API key** | `ANTHROPIC_API_KEY` |
 | **DeepSeek** | DeepSeek's Anthropic-compatible endpoint + API key |
 | **GLM (Zhipu / Z.ai)** | GLM's Anthropic-compatible endpoint + API key (or a GLM coding-plan key) |
-| **Gemini** | **Non-coding steps** (retrospective, curator, bootstrap, optional reviewer) use MAF's native Gemini connector ([orchestration-maf.md §5](orchestration-maf.md#5-non-coding-agents-on-maf)). **Coding phases:** Gemini has no Anthropic-compatible endpoint, so traffic goes through a local **translating gateway** (for example a LiteLLM proxy on `127.0.0.1`) that exposes an Anthropic-style API in front of the Gemini API. Alternatively, add a second `IAgentRunner` implementation that drives the Gemini CLI (§7). |
+| **Gemini** | **Non-coding steps** (retrospective, curator, bootstrap, optional reviewer) use MAF's native Gemini connector ([orchestration-maf.md §5](orchestration-maf.md#5-non-coding-agents-on-maf)). **Coding phases:** Gemini has no Anthropic-compatible endpoint, so traffic goes through a local **translating gateway** (for example a LiteLLM proxy on `127.0.0.1`) that exposes an Anthropic-style API in front of the Gemini API. Alternatively, add a second `IAgentRunner` implementation that drives the Gemini CLI (§7). **Built (2026-12-05):** Gemini through Google's Antigravity CLI for read-only thread turns (§1b). |
 | **Any other compatible endpoint or gateway** | `Kind: AnthropicCompatible` with a base URL |
 
 Endpoint URLs and model IDs are **configuration**, not code. Providers rename models often. Check
@@ -50,6 +50,21 @@ names its **runner** (the `IAgentRunner` that launches the process) as well as i
 | **DeepSeek API** | `ClaudeCode` | `AnthropicCompatible` | DeepSeek's Anthropic-compatible endpoint (§1). No new runner. |
 | **Codex CLI** (ChatGPT plan) | `CodexCli` | `ChatGptSubscription` | `codex login` into the profile's own `CODEX_HOME`, the counterpart of `CLAUDE_CONFIG_DIR`. |
 | **Codex API** (OpenAI key) | `CodexCli` | `OpenAiApi` | The same runner, with `OPENAI_API_KEY` injected only into that profile's processes. |
+| **Gemini** (Google AI plan) | `Antigravity` | `GoogleAccount` (the default for this runner) | Google's Antigravity CLI (`agy`), signed in once with `agy` (§1b). Read-only thread turns only, for now. |
+
+## 1b. Antigravity (Gemini) profiles (added 2026-12-05)
+
+A profile with `"Runner": "Antigravity"` runs its turns with Google's Antigravity CLI (`agy`), on Gemini models, e.g.
+`{ "Runner": "Antigravity", "Model": "gemini-4-neon-medium" }`. It needs no `BaseUrl` or `ApiKey`: `agy` uses the Google
+account it was signed in with (run `agy` once as agentd's user).
+
+- **What it runs:** read-only **thread turns** only: the cross-check reviewer (`Agentd:Jobs:CrossCheck:Reviewers`),
+  `!review`, review sessions, Ask, `!chat`, ideas and incidents. **Job turns** (plan, implement, fix, hand-off) need agentd's
+  job tools and a session agentd can name in advance, so `Agentd:Jobs:Steps` rejects an Antigravity profile for them at start.
+  **Fix it** edits a checkout and stays on Claude Code; on an Antigravity profile it answers with an error.
+- **Routing:** `RunnerRoutedBrainstormAgent` is the `IBrainstormAgent` everyone gets. It looks up the turn's profile and sends
+  the turn to the keyed `IBrainstormAgent` of that profile's runner (`ClaudeCode`, `Antigravity`). A runner this build
+  doesn't have answers with an error instead of falling back to Claude.
 
 **`CodexCliRunner`** (new project `Infrastructure.Codex`):
 - **Launch:** `codex exec` in the worktree, with JSON event output, the profile's model, and its
@@ -125,8 +140,8 @@ Each profile has these properties:
 
 | Property | Use |
 |---|---|
-| `Runner` | `ClaudeCode` (default) or `CodexCli` (§1a). Later: `GeminiCli`, … |
-| `Kind` | `ClaudeSubscription`, `AnthropicApi` or `AnthropicCompatible` for `ClaudeCode`; `ChatGptSubscription` or `OpenAiApi` for `CodexCli` |
+| `Runner` | `ClaudeCode` (default), `Antigravity` (§1b) or, later, `CodexCli` (§1a) |
+| `Kind` | `ClaudeSubscription`, `AnthropicApi` or `AnthropicCompatible` for `ClaudeCode`; `GoogleAccount` for `Antigravity`; `ChatGptSubscription` or `OpenAiApi` for `CodexCli` |
 | `Model`, `SmallModel` | the model IDs at that provider |
 | `MaxConcurrent` | concurrent processes on this profile, on top of the global `Agents.MaxConcurrent` |
 | `Pricing` | per-million-token input/output (and cache) prices. **agentd computes cost itself** from token usage, because the CLI's `total_cost_usd` assumes Anthropic pricing. |
