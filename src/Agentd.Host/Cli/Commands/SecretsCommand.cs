@@ -41,8 +41,11 @@ internal static class SecretsCommand
                 return ExitCodes.Usage;
             }
 
-            new SecretStore(context.Home).Set(name, value, Environment.UserName);
-            await context.Out.WriteLineAsync($"Stored {name} (encrypted). Restart the daemon to use it (agentd daemon restart).").ConfigureAwait(false);
+            var store = Store(context);
+            store.Set(name, value, Environment.UserName);
+            await context.Out.WriteLineAsync(store is DatabaseSecretStore
+                ? $"Stored {name} (encrypted) in the database. The daemon picks it up now."
+                : $"Stored {name} (encrypted). Restart the daemon to use it (agentd daemon restart).").ConfigureAwait(false);
             return ExitCodes.Ok;
         });
         command.TreatUnmatchedTokensAsErrors = false;
@@ -54,7 +57,7 @@ internal static class SecretsCommand
         var command = new Command("list", "List secret names and when they were set (never the values).");
         command.SetAction(async (_, _) =>
         {
-            var store = new SecretStore(context.Home);
+            var store = Store(context);
             var secrets = store.List();
             if (secrets.Count == 0)
             {
@@ -79,7 +82,7 @@ internal static class SecretsCommand
         command.SetAction(async (parse, _) =>
         {
             var name = parse.GetValue(key)!;
-            if (!new SecretStore(context.Home).Remove(name))
+            if (!Store(context).Remove(name))
             {
                 await context.Error.WriteLineAsync($"No secret named {name}.").ConfigureAwait(false);
                 return ExitCodes.Error;
@@ -90,4 +93,13 @@ internal static class SecretsCommand
         });
         return command;
     }
+
+    /// <summary>
+    /// secrets.json without building the services (they need valid configuration, and the connection string itself may be
+    /// the secret being set), or the database's when <c>AGENTD_Config__Store</c> selects it, as for the daemon.
+    /// </summary>
+    private static ISecretStore Store(CliContext context) =>
+        string.Equals(context.Environment($"{AgentdConfiguration.EnvironmentPrefix}Config__Store"), DatabaseConfig.Database, StringComparison.OrdinalIgnoreCase)
+            ? context.Services.GetRequiredService<ISecretStore>()
+            : new SecretStore(context.Home);
 }

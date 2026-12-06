@@ -15,7 +15,8 @@ internal static class AgentdConfiguration
     /// <summary>
     /// Layers the config home on top of the host's configuration (lowest → highest): home defaults,
     /// appsettings (development only), <c>config/agentd.json</c>, the encrypted <c>config/secrets.json</c>,
-    /// <c>AGENTD_*</c> variables, command line.
+    /// <c>AGENTD_*</c> variables, command line. With <c>Agentd:Config:Store</c> = <c>Database</c>, the database's settings
+    /// and secrets take the two files' place (<see cref="DatabaseConfig"/>).
     /// Keys in agentd.json and AGENTD_* follow the schema of the <c>Agentd</c> section.
     /// </summary>
     /// <param name="configuration">The host's configuration.</param>
@@ -32,20 +33,33 @@ internal static class AgentdConfiguration
             configuration.Sources.Insert(1, new JsonStreamConfigurationSource { Stream = defaults });
         }
 
-        var json = new JsonConfigurationSource
+        // Where settings and secrets live is decided by what's below them, the environment and the command line only:
+        // agentd.json can't move itself into the database.
+        var environment = new PrefixedConfigurationSource(new EnvironmentVariablesConfigurationSource { Prefix = EnvironmentPrefix }, "Agentd");
+        var bootstrap = new ConfigurationBuilder().AddConfiguration(configuration, shouldDisposeConfiguration: false).Add(environment).AddCommandLine(args).Build();
+        if (DatabaseConfig.IsSelected(bootstrap))
         {
-            FileProvider = new PhysicalFileProvider(Path.GetDirectoryName(home.ConfigFile)!),
-            Path = Path.GetFileName(home.ConfigFile),
-            Optional = true,
-            ReloadOnChange = false,
-        };
-        configuration.Add(new PrefixedConfigurationSource(json, "Agentd"));
-        configuration.Add(new SecretsConfigurationSource(home));   // already prefixed (Agentd:… or ConnectionStrings:…)
+            var connectionString = bootstrap.GetConnectionString("agentd") is { Length: > 0 } cs1 ? cs1
+                : bootstrap["Agentd:Database:ConnectionString"] is { Length: > 0 } cs2 ? cs2
+                : throw new InvalidOperationException($"{DatabaseConfig.StoreKey} is {DatabaseConfig.Database}, but there's no connection string: set ConnectionStrings__agentd or AGENTD_Database__ConnectionString.");
+            configuration.Add(new DatabaseConfigurationSource(new DatabaseConfig(connectionString, home)));   // settings, then secrets
+        }
+        else
+        {
+            var json = new JsonConfigurationSource
+            {
+                FileProvider = new PhysicalFileProvider(Path.GetDirectoryName(home.ConfigFile)!),
+                Path = Path.GetFileName(home.ConfigFile),
+                Optional = true,
+                ReloadOnChange = false,
+            };
+            configuration.Add(new PrefixedConfigurationSource(json, "Agentd"));
+            configuration.Add(new SecretsConfigurationSource(home));   // already prefixed (Agentd:… or ConnectionStrings:…)
+        }
 
         // Azure Key Vault, when Agentd:KeyVault:Uri is set (agentd.json, AGENTD_KeyVault__Uri or the command line): after
         // secrets.json, before the environment, so a variable can still override a vault value. Its settings are read from
         // a chained view (appending sources loads only the new one; inserting would reload every source).
-        var environment = new PrefixedConfigurationSource(new EnvironmentVariablesConfigurationSource { Prefix = EnvironmentPrefix }, "Agentd");
         var settings = new ConfigurationBuilder().AddConfiguration(configuration, shouldDisposeConfiguration: false).Add(environment).AddCommandLine(args).Build();
         if ((vault ?? KeyVaultConfigurationSource.From)(settings) is { } keyVault)
         {

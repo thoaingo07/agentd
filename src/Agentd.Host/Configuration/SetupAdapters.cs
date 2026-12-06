@@ -4,12 +4,12 @@ using Agentd.Application.Setup;
 namespace Agentd.Host.Configuration;
 
 /// <summary>
-/// <see cref="ISecrets"/> over the encrypted <see cref="SecretStore"/>. A secret given to the daemon some other way counts
+/// <see cref="ISecrets"/> over the encrypted <see cref="ISecretStore"/> (secrets.json or the database). A secret given to the daemon some other way counts
 /// as set too: an environment variable (<c>AGENTD_AzureDevOps__Pat</c>, Docker's <c>ConnectionStrings__agentd</c>) in the
 /// running <paramref name="configuration"/>. Its status then says "environment", and names Key Vault or the variable when
 /// that beats the store (<see cref="ConfigurationLayers"/>).
 /// </summary>
-internal sealed class StoredSecrets(SecretStore store, IConfiguration? configuration = null) : ISecrets
+internal sealed class StoredSecrets(ISecretStore store, IConfiguration? configuration = null) : ISecrets
 {
     public const string FromEnvironment = "environment";
 

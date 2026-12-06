@@ -5,7 +5,8 @@ namespace Agentd.Host.Configuration;
 /// <summary>
 /// Setup is complete once <c>Agentd:Setup:CompletedAt</c> is set: in <c>agentd.json</c> (read from disk each time,
 /// since the wizard writes it while the daemon runs and the file isn't reloaded) or in the configuration
-/// (e.g. <c>AGENTD_Setup__CompletedAt</c> in a container). Once complete, it stays complete.
+/// (e.g. <c>AGENTD_Setup__CompletedAt</c> in a container, or the database's settings, which reload on every change).
+/// Once complete, it stays complete.
 /// </summary>
 internal sealed class SetupState(ConfigHome home, IConfiguration? configuration = null) : ISetupState
 {
@@ -23,7 +24,7 @@ internal sealed class SetupState(ConfigHome home, IConfiguration? configuration 
             return true;
         }
 
-        if (!File.Exists(home.ConfigFile))
+        if (DatabaseConfig.In(configuration) is not null || !File.Exists(home.ConfigFile))
         {
             return false;
         }

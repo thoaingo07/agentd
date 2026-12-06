@@ -98,7 +98,7 @@ internal static class DoctorCommand
 
     private static DoctorResult Secrets(CliContext context)
     {
-        var store = new Configuration.SecretStore(context.Home);
+        var store = context.Services.GetRequiredService<Configuration.ISecretStore>();
         var (values, unreadable) = store.Load();
         return unreadable.Count == 0
             ? new("Secrets", true, values.Count == 0 ? "none stored" : $"{values.Count} stored, all decrypt")

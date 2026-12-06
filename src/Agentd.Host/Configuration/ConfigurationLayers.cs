@@ -5,7 +5,7 @@ namespace Agentd.Host.Configuration;
 
 /// <summary>
 /// Which configuration source wins for a key (see <see cref="AgentdConfiguration.AddConfigHome"/>): Settings says so when
-/// a source above agentd.json or secrets.json supplies the running value, since saving there then changes nothing.
+/// a source above agentd.json or secrets.json (or the database's settings and secrets) supplies the running value, since saving there then changes nothing.
 /// </summary>
 internal static class ConfigurationLayers
 {
@@ -18,19 +18,17 @@ internal static class ConfigurationLayers
         }
 
         var providers = root.Providers.ToList();
-        var secrets = providers.FindIndex(p => p is SecretsConfigurationSource.Provider);
-        if (secrets < 0)
+        if (Layers(providers) is not { } layers)
         {
             return null;
         }
 
-        // agentd.json is the source just before secrets.json.
-        var layer = secret ? secrets : secrets - 1;
+        var layer = secret ? layers.Secrets : layers.Settings;
         var winner = providers.FindLastIndex(p => p.TryGet(key, out var value) && !string.IsNullOrEmpty(value));
         return winner <= layer ? null : providers[winner] switch
         {
             KeyVaultConfigurationSource.Provider vault => $"Key Vault ({vault.Vault})",
-            SecretsConfigurationSource.Provider => "the secret store",
+            SecretsConfigurationSource.Provider or DatabaseConfigurationProvider => "the secret store",
             _ => "an environment variable or the command line",
         };
     }
@@ -44,8 +42,7 @@ internal static class ConfigurationLayers
         }
 
         var providers = root.Providers.ToList();
-        var secrets = providers.FindIndex(p => p is SecretsConfigurationSource.Provider);
-        return providers.Take(Math.Max(secrets - 1, 0)).LastOrDefault(p => p.TryGet(key, out var value) && !string.IsNullOrEmpty(value)) switch
+        return providers.Take(Math.Max(Layers(providers)?.Settings ?? 0, 0)).LastOrDefault(p => p.TryGet(key, out var value) && !string.IsNullOrEmpty(value)) switch
         {
             null => null,
             FileConfigurationProvider file => file.Source.Path ?? "a settings file",
@@ -53,5 +50,21 @@ internal static class ConfigurationLayers
             CommandLineConfigurationProvider => "the command line",
             _ => "agentd's built-in defaults",
         };
+    }
+
+    /// <summary>
+    /// The providers' positions of the settings and the secrets: agentd.json just before secrets.json, or the database's
+    /// one provider for both. Null when neither is there.
+    /// </summary>
+    private static (int Settings, int Secrets)? Layers(List<IConfigurationProvider> providers)
+    {
+        var database = providers.FindIndex(p => p is DatabaseConfigurationProvider);
+        if (database >= 0)
+        {
+            return (database, database);
+        }
+
+        var secrets = providers.FindIndex(p => p is SecretsConfigurationSource.Provider);
+        return secrets < 0 ? null : (secrets - 1, secrets);
     }
 }
