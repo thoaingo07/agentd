@@ -34,8 +34,20 @@ internal static class AgentdServices
         builder.Services.AddSingleton<Application.Setup.ISetupState>(sp => new Configuration.SetupState(home, sp.GetRequiredService<IConfiguration>()));
         builder.Services.AddSingleton(new Bff.Setup.SetupToken(home.SetupTokenFile));
         builder.Services.AddSingleton<Application.Setup.ISetupLink>(sp => sp.GetRequiredService<Bff.Setup.SetupToken>());
-        builder.Services.AddSingleton<Application.Setup.IConfigWriter>(sp => new Configuration.AgentdJsonFile(home, sp.GetRequiredService<IConfiguration>()));
-        builder.Services.AddSingleton<Application.Setup.ISecrets>(sp => new Configuration.StoredSecrets(new Configuration.SecretStore(home), sp.GetRequiredService<IConfiguration>()));
+        // Settings and secrets: agentd.json and secrets.json, or the database (Agentd:Config:Store).
+        if (DatabaseConfig.In(builder.Configuration) is { } database)
+        {
+            builder.Services.AddSingleton(database);
+            builder.Services.AddSingleton<ISecretStore>(new DatabaseSecretStore(database));
+            builder.Services.AddSingleton<Application.Setup.IConfigWriter>(sp => new DatabaseConfigWriter(database, sp.GetRequiredService<IConfiguration>()));
+        }
+        else
+        {
+            builder.Services.AddSingleton<ISecretStore>(new SecretStore(home));
+            builder.Services.AddSingleton<Application.Setup.IConfigWriter>(sp => new AgentdJsonFile(home, sp.GetRequiredService<IConfiguration>()));
+        }
+
+        builder.Services.AddSingleton<Application.Setup.ISecrets>(sp => new StoredSecrets(sp.GetRequiredService<ISecretStore>(), sp.GetRequiredService<IConfiguration>()));
         builder.Services.AddSingleton<Application.Setup.ISettingsAudit, Configuration.FileSettingsAudit>();
         builder.Services.AddSingleton<Application.Setup.IDatabaseProbe, Setup.NpgsqlDatabaseProbe>();
 

@@ -25,6 +25,8 @@ secretEnvFrom: []        # e.g. [agentd-secrets]
 # Plain settings as environment variables (no secrets here). Keys are agentd config keys with __ for ":".
 env:
   AGENTD_Web__Urls: http://127.0.0.1:7780
+  # Settings and secrets in PostgreSQL, not in agentd.json and secrets.json on the volume (docs/architect/deployment.md §2a).
+  AGENTD_Config__Store: Database
   # AGENTD_Auth__Mode: CloudflareAccess
   # AGENTD_Web__PublicOrigin: https://agentd.example.com
   # AGENTD_Scheduler__Enabled: "false"   # keep polling off until this instance replaces the old one

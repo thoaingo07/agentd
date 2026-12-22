@@ -92,11 +92,33 @@ from a Kubernetes Secret).
 Every change notifies `agentd_config` on commit (`settings` or `secrets`), so a running daemon reloads without a
 restart. Rollout, one PR each:
 
-1. The tables, routines and `IConfigDatabase` (`ConfigDatabase`): this PR. Nothing uses them yet.
+1. The tables, routines and `IConfigDatabase` (`ConfigDatabase`).
 2. A configuration source over the document and the secrets, in place of `agentd.json` and `secrets.json`, with
    live reload; `IConfigWriter`, `ISecrets` and the setup state on the database; a one-time import of the existing
-   files on first start.
+   files on first start. Done; see below.
 3. The key ring in the database, encrypted with the master key; the Helm chart passes the master key.
+
+**Turning it on.** `AGENTD_Config__Store=Database` (or `--Agentd:Config:Store=Database`; `Files`, the default, keeps the
+files). Only the environment, the command line and appsettings decide this, never `agentd.json` itself, and a value
+that's neither name stops agentd at start. The connection string must then come from outside too
+(`ConnectionStrings__agentd` or `AGENTD_Database__ConnectionString`), and the database must be migrated first.
+The Helm chart sets it.
+
+- **One provider** (`DatabaseConfig`, `DatabaseConfigurationSource`) takes the place of the two files in the layering
+  (§2): the document's keys under `Agentd:`, then the secrets that decrypt. Key Vault, `AGENTD_*` and the command line
+  still win over it, and Settings still names what wins (`ConfigurationLayers`).
+- **First start:** while no document is saved, `secrets.json`'s entries are copied as they are (still encrypted, the
+  same key ring), then `agentd.json` becomes version 1 (`updated_by` = `import`). The settings go last because they mark
+  the import done, so a start that fails half-way imports again. The files stay on disk, unread.
+- **Writes:** `DatabaseConfigWriter` (`IConfigWriter`) reads the document, applies the keys and saves over the version
+  it read. If another writer saved first, it reads again and re-applies (up to 20 times, with jitter). Then it reloads
+  the configuration at once, so `IOptionsMonitor` and the setup state see the change in the same request.
+  `DatabaseSecretStore` (`ISecretStore`, behind `ISecrets` and `agentd secrets` when `AGENTD_Config__Store` is set) works
+  the same way.
+- **Other processes:** `ConfigChangeListener` (daemon only) runs `LISTEN agentd_config` on its own connection and
+  reloads on every notification. It also reloads after each (re)connect, to catch changes made while it was
+  disconnected. `RepositoryConfigWatcher` then follows the document's version instead of agentd.json's write time.
+- Options bound once into singletons still apply only after a restart, as they did with the files.
 
 ---
 

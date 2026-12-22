@@ -44,6 +44,11 @@ internal static class DaemonHost
         builder.Services.AddSingleton<StartupRecovery>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<StartupRecovery>());
         builder.Services.AddHostedService<RepositoryConfigWatcher>();   // repositories added to agentd.json while running
+        if (Configuration.DatabaseConfig.In(builder.Configuration) is not null)
+        {
+            builder.Services.AddHostedService<ConfigChangeListener>();   // settings and secrets changed elsewhere: reload
+        }
+
         builder.Services.AddHostedService<WorkItemPollingWorker>();
         builder.Services.AddHostedService<SchedulerWorker>();
         builder.Services.AddHostedService<MessagingDispatcherWorker>();

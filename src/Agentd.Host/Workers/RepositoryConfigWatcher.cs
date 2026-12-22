@@ -5,7 +5,8 @@ namespace Agentd.Host.Workers;
 
 /// <summary>
 /// Registers repositories added to agentd.json while the daemon runs (Settings → Repositories, or an edit by hand), without
-/// a restart: every <see cref="Interval"/> it checks the file's write time and, when it changed, seeds its
+/// a restart: every <see cref="Interval"/> it checks the file's write time (or, with the settings in the database, their
+/// version) and, when it changed, seeds its
 /// <c>Repositories:Items</c> again (<see cref="SeedRepositories"/> skips the ones already registered unchanged). The start-up
 /// seed is <see cref="StartupRecovery"/>'s; the file is read directly because the running configuration doesn't reload it.
 /// </summary>
@@ -13,12 +14,13 @@ internal sealed partial class RepositoryConfigWatcher(
     ConfigHome home,
     IServiceScopeFactory scopes,
     ILogger<RepositoryConfigWatcher> logger,
-    TimeProvider? time = null) : BackgroundService
+    TimeProvider? time = null,
+    Configuration.DatabaseConfig? database = null) : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(15);
 
-    private DateTime? _seen;
-    private DateTime? _failed;   // the write time whose failure was already logged
+    private long? _seen;
+    private long? _failed;   // the write whose failure was already logged
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -92,11 +94,14 @@ internal sealed partial class RepositoryConfigWatcher(
         }
     }
 
-    private DateTime? WriteTime() => File.Exists(home.ConfigFile) ? File.GetLastWriteTimeUtc(home.ConfigFile) : null;
+    /// <summary>agentd.json's write time, or the database's settings version (it changes with every save).</summary>
+    private long? WriteTime() =>
+        database is not null ? (database.Version == 0 ? null : database.Version)
+        : File.Exists(home.ConfigFile) ? File.GetLastWriteTimeUtc(home.ConfigFile).Ticks : null;
 
     private List<RepositorySeed> Read()
     {
-        var file = new ConfigurationBuilder().AddJsonFile(home.ConfigFile, optional: true, reloadOnChange: false).Build();
+        var file = database?.Settings() ?? new ConfigurationBuilder().AddJsonFile(home.ConfigFile, optional: true, reloadOnChange: false).Build();
         var options = new RepositorySeedOptions();
         file.GetSection("Repositories").Bind(options);
         return [.. options.Items.Where(i => !string.IsNullOrWhiteSpace(i.Url))];
